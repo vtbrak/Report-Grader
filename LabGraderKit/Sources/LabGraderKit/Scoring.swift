@@ -84,6 +84,21 @@ extension Submission {
             }
     }
 
+    /// How much of the rubric has a score, from 0 to 1: scored items out
+    /// of all the items that count for points.
+    public var gradingProgress: Double {
+        let ids = Set(scores.compactMap { $0.item?.persistentModelID })
+        var total = 0
+        var scored = 0
+        for section in lab?.rubricSections ?? [] {
+            for item in section.items where item.isScored {
+                total += 1
+                if ids.contains(item.persistentModelID) { scored += 1 }
+            }
+        }
+        return total == 0 ? 0 : Double(scored) / Double(total)
+    }
+
     /// Each scored item's points, read once, so totals don't search the
     /// scores again for every item.
     private func pointsByItem() -> [PersistentIdentifier: Double] {

@@ -100,6 +100,7 @@ struct SubmissionTotalsTests {
         defer { withExtendedLifetime(f.container) {} }
         #expect(f.submission.summary == ScoreSummary(earned: 0, possible: 6, unscoredCount: 4))
         #expect(!f.submission.summary.isComplete)
+        #expect(f.submission.gradingProgress == 0)
     }
 
     @Test func totalsRecalculateAsItemsAreScored() throws {
@@ -111,10 +112,12 @@ struct SubmissionTotalsTests {
 
         try f.submission.setScore(.needsImprovement, for: f.methodItems[0], entered: 2.5)
         #expect(f.submission.summary == ScoreSummary(earned: 3, possible: 6, unscoredCount: 1))
+        #expect(f.submission.gradingProgress == 0.75)    // 3 of the 4 items that count
 
         try f.submission.setScore(.proficient, for: f.methodItems[1])
         #expect(f.submission.summary == ScoreSummary(earned: 4, possible: 6, unscoredCount: 0))
         #expect(f.submission.summary.isComplete)
+        #expect(f.submission.gradingProgress == 1)
     }
 
     @Test func changingALevelReplacesTheOldScore() throws {

@@ -131,33 +131,66 @@ enum GroupColor {
     }
 }
 
+/// A dash for no report, a page for a report not started yet, a ring that
+/// fills as rubric items are scored, and a check when done.
 struct StatusIcon: View {
     var submission: Submission?
 
+    private enum Kind: Equatable {
+        case noReport, notStarted, inProgress(Double), done
+    }
+
+    private var kind: Kind {
+        switch submission?.status {
+        case nil: .noReport
+        case .notStarted?: submission?.pdfData == nil ? .noReport : .notStarted
+        case .inProgress?: .inProgress(submission?.gradingProgress ?? 0)
+        case .done?: .done
+        }
+    }
+
     var body: some View {
         Group {
-            switch submission?.status {
-            case nil:
-                Image(systemName: "doc").foregroundStyle(.tertiary)
-            case .notStarted?:
-                Image(systemName: "circle").foregroundStyle(.secondary)
-            case .inProgress?:
-                Image(systemName: "circle.lefthalf.filled").foregroundStyle(.orange)
-            case .done?:
+            switch kind {
+            case .noReport:
+                Image(systemName: "minus").foregroundStyle(.tertiary)
+            case .notStarted:
+                Image(systemName: "doc").foregroundStyle(.secondary)
+            case .inProgress(let progress):
+                ProgressRing(progress: progress)
+            case .done:
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
             }
         }
         .imageScale(.medium)
+        .frame(width: 18)
         .accessibilityLabel(accessibilityText)
     }
 
     private var accessibilityText: String {
-        switch submission?.status {
-        case nil: "No report"
-        case .notStarted?: "Not started"
-        case .inProgress?: "In progress"
-        case .done?: "Done"
+        switch kind {
+        case .noReport: "No report"
+        case .notStarted: "Not started"
+        case .inProgress(let progress): "In progress, \(progress.formatted(.percent.precision(.fractionLength(0)))) scored"
+        case .done: "Done"
         }
+    }
+}
+
+/// A small ring that fills clockwise from the top.
+private struct ProgressRing: View {
+    var progress: Double
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(.quaternary, lineWidth: 2.5)
+            Circle()
+                .trim(from: 0, to: max(progress, 0.04))
+                .stroke(.orange, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: 14, height: 14)
+        .help("\(progress.formatted(.percent.precision(.fractionLength(0)))) of the rubric scored")
     }
 }
 

@@ -781,6 +781,10 @@ Checks:
   course: a deleted comment left the list at once and the counts dropped;
   the exported file had the 44 remaining comments with the same Lab Report
   column as your original file.
+- **Class list status icons** now tell no report from not started: a dash
+  for a student with no report, a page for a report that's in but not
+  started, an orange ring that fills as rubric items are scored (hover for
+  the percent), and the green check when done.
 
 ## Later ideas (optional)
 
