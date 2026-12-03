@@ -1,0 +1,28 @@
+# Build output
+.build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+
+# Files tests make while running (removed after each run)
+.test-runs/
+
+# macOS
+.DS_Store
+
+# Student work and grades: never commit these.
+*.zip
+*Download*/
+*GradesExport*.csv
+*.labgrader/
+Lab Grader Backups/
+
+# Sample files and anything with real student names: kept off GitHub.
+/Testing/
+/*.pdf
+/*.xlsx
+/*.csv
+/*.qms
+
+# Local Claude settings
+.claude/

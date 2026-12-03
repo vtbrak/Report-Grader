@@ -1,0 +1,829 @@
+# Lab Report Grader: Roadmap
+
+*Drafted 2026-12-02. Nothing is built yet. Each phase starts only when you ask.*
+
+## What the app does
+
+1. Holds a **rubric** for each lab report (Lab 1, Lab 2, …).
+2. Holds a **comment bank**: pre-written comments, grouped by report section
+   (Introduction, Methods, Results, Discussion, References, Figures, …).
+3. Lets each lab use **its own subset** of the bank. Lab 1 shows one set and
+   Lab 3 shows another. A comment can belong to more than one lab, so you
+   don't have to copy it.
+4. Opens a student's **PDF**. You drag a comment from the sidebar onto the
+   text. The text is highlighted, and the comment appears in a margin column
+   with a line running from the highlight to the comment, like Word's
+   comment margin.
+5. Tracks **rubric scores for each student** while you grade.
+6. **Exports**, for each student, the commented PDF and the filled-in rubric.
+   It also exports a gradebook file for the whole class.
+
+---
+
+## Main design decisions (to confirm before building)
+
+| Decision | Recommendation | Why |
+|---|---|---|
+| Kind of app | A desktop app for your Mac that works entirely offline | Student work and grades stay on your computer (FERPA). Nothing is uploaded. |
+| Other users | **Decided:** each instructor runs their own separate copy with their own students. Nothing is shared live. | No accounts or syncing are needed. A lab setup can be handed over as a file. |
+| LMS | **Decided:** D2L. Rosters and submissions come from D2L downloads, and graded files and the gradebook CSV go back to D2L. | It's where you collect and return work. |
+| Technology | **Decided:** a native Mac app built with Apple's current tools: **Swift 6, SwiftUI, and PDFKit**. See "Mac technologies and look" below. | It looks and behaves like a real Mac app (Dark Mode, keyboard shortcuts, menus, undo), and PDFKit gives exact text positions for highlights. |
+| Storage | Each course is a **Mac document** (for example `BIO211 Fall 2026.labgrader`) saved on the `AI Files` drive. It holds a SwiftData database and copies of the PDFs. | Open it from File ▸ Open Recent like any document. Autosave and version history come from macOS, and it doesn't use the nearly full main disk. |
+| Original PDFs | Never changed. Comments are stored separately and only added at export. | You can always re-grade or re-export. |
+| Exported PDF | **Decided:** comments sit as close as possible to the text they refer to (see "Comment placement" below). The main export is a flattened PDF, so it looks the same in every viewer, including D2L's. Standard clickable PDF notes could be added later as an extra. | Students should see at a glance which sentence each comment is about. |
+| Rubric source | **Decided:** read from **one Excel workbook that holds the rubrics for all labs** | It's the format you already use, so the rubrics don't need to be typed in again. |
+| Rubric export | PDF by default, plus an Excel copy if you want | A PDF matches the commented report. |
+| Gradebook export | **Decided (you liked this):** a CSV that matches your example files exactly | It drops straight into your gradebook. |
+
+### Mac technologies and look
+
+**Apple frameworks**
+
+| Job | Framework |
+|---|---|
+| Windows, sidebar, toolbar, inspector, settings | SwiftUI |
+| Showing the PDF, finding words and sentences, text positions | PDFKit |
+| Comment boxes and connector lines drawn over the page | PDFKit page overlays, Core Graphics |
+| Saving courses, labs, comments, grades | SwiftData in a document-based app |
+| Exporting the commented PDF and the rubric PDF | PDFKit, Core Graphics, SwiftUI's `ImageRenderer` |
+| Undo and redo, spell-check, Dark Mode, accent color | Built into macOS |
+| Tests | Swift Testing |
+
+The app uses no outside packages. It has its own small readers for Excel
+workbooks, ZIP files, and CSV files, built on Apple's XML and compression
+code. (The first plan named CoreXLSX and ZIPFoundation; the built-in readers
+replaced them in Phase 2.) Phase 5 added a small ZIP writer, used to save the
+student rubric workbooks (an .xlsx file is a ZIP).
+
+**Layout:** one window with three areas, the standard Mac pattern used by
+Mail and Xcode.
+
+```
+┌──────────────┬───────────────────────────────┬──────────────┐
+│ Students     │                               │ Rubric       │
+│  ✓ Gino O.   │   Student PDF                 │  Intro  4/5  │
+│  ● Steve S.  │   with highlights and         │  Methods …   │
+│    Sarah S.  │   comment boxes beside        │  …           │
+│──────────────│   the text                    │  Total 52/68 │
+│ Comments     │                               │              │
+│ ▸ Intro      │                               │              │
+│ ▾ Methods    │                               │              │
+│   "stats"    │  ← drag comments onto the PDF │              │
+└──────────────┴───────────────────────────────┴──────────────┘
+```
+
+- **Left sidebar:** the student list with grading status, and below it the
+  comment bank for the current lab, grouped by section, with search.
+- **Middle:** the student's PDF.
+- **Right inspector:** the rubric and running total. It can be hidden with
+  a toolbar button, like Finder's or Xcode's inspector.
+- **Toolbar:** lab and group picker, previous and next student, zoom, and
+  Export.
+- **Polish:** SF Symbols icons, the system accent color for highlights and
+  selections, full Dark Mode, smooth animations when comment boxes move
+  aside, standard menus and shortcuts (⌘Z, ⌘F, ⌘[ and ⌘] for previous and
+  next student), a Settings window, and a custom app icon.
+- **macOS version:** built for macOS 15 Sequoia, which this Mac runs. On
+  macOS 26 Tahoe it automatically picks up the newer Liquid Glass look.
+
+**Developer tools (decided):** Xcode is installed at the top level of the
+`AI Files` drive, as `/Volumes/AI Files/Xcode.app`, so any project or app on
+the Mac can use it. It is set as the Mac's active developer tools, and its
+build files go to `/Volumes/AI Files/Xcode Build Files`, so the main disk
+stays free. Only the macOS platform is installed, with no iOS simulators,
+because those take several more GB on the main disk. The drive is APFS, so
+Xcode runs from it normally. The `AI Files` drive has to be connected
+whenever you build.
+
+### Rubric workbook (as read from `211 - Rubrics 202630.xlsx`)
+
+- One sheet per rubric: `Rubric - Intro`, `Rubric - Lab 1`, `Rubric - Lab 2`,
+  `Rubric - Lab 3 full`, and `Rubric - Proposal`. A `Grade Breakdown` sheet
+  lists every graded item and its points.
+- Each sheet's `Final Paper Grade` row gives the total (for example `/68`).
+- Each section starts with a header row: *section name | Possible points |
+  Unsatisfactory | Needs Improvement | Proficient | Points awarded*.
+- Rows with a value under Possible points are the items you score. Rows
+  without one (such as "Methods content") are sub-headings and are shown as
+  labels.
+- Each section ends with a "… Grade" row such as `Methods Grade … /10`.
+- Every section and sheet total in the current workbook adds up correctly.
+  The importer re-checks this each time and warns if a section's items don't
+  add up to its "/N".
+- Items worth 0 points (the AI statement items) are shown as simple
+  done / not done checks. They don't change the score.
+
+### Rubric scoring (in the rubric panel)
+
+Each rubric item has three buttons:
+
+```
+Contains the experimental design …          4 pts
+[ Unsatisfactory ]  [ Needs Improvement ___ ]  [ Proficient ]      → 4
+```
+
+| Choice | Points |
+|---|---|
+| **Unsatisfactory** | 0 |
+| **Needs Improvement** | Whatever you type in its box. It must be more than 0 and less than the item's maximum, and half points are allowed. The box takes focus as soon as you pick this level. |
+| **Proficient** | The item's full points |
+
+- Section subtotals and the paper total **recalculate instantly**, and show
+  how many items are still unscored ("3 left").
+- Keyboard: `1`, `2`, `3` choose the level for the selected item, the arrow
+  keys move between items, and `Return` confirms the number you typed for
+  Needs Improvement.
+- Optional buttons to mark a whole section Proficient at once, then adjust
+  only the items that lose points.
+- A student is "Done" only when every item is scored. The app warns before
+  you export a rubric that isn't finished.
+- The exported rubric PDF looks like your Excel rubric: the same sections
+  and columns, with the chosen level marked and the points awarded filled
+  in.
+
+### Comment placement (keeping comments close to the text)
+
+- Each comment box is placed **level with the highlighted line**, in the
+  margin **closest to that text** (left or right), so the connector line is
+  as short as possible.
+- The page's margin is widened only as much as needed, so the comment column
+  sits right next to the text, not off at the far edge of the page.
+- When several comments land near each other, boxes are spread out
+  **as little as possible** and stay as close to their own lines as they can.
+- Short comments can optionally appear as a small callout right next to the
+  highlighted text itself, if there is blank space there.
+- The on-screen view while grading and the exported PDF use the **same
+  layout**, so what you see is what students get.
+
+### D2L file names (from your sample download)
+
+A D2L submission download names each file like this:
+
+```
+2207450-4017958 - Gino Ocotpus - Nov 17, 2026 849 PM - LAB 3 - Final Report.pdf
+└─ submission ─┘   └ student ┘   └─ submitted at ──┘   └ student's own file name ┘
+   number - folder number
+```
+
+- **The leading `number-number` is what lets D2L match bulk feedback to the
+  right student.** The first number identifies the submission. The second
+  (`4017958` in the sample) is the same for every file in that assignment
+  folder.
+- Every file the app exports **keeps that prefix and the student's name**.
+  Only the end changes, for example:
+  - `2207450-4017958 - Gino Ocotpus - Lab 3 Report - Commented.pdf`
+  - `2207450-4017958 - Gino Ocotpus - Lab 3 Report - Rubric.pdf`
+- A lab's feedback PDFs are saved together in one folder for the lab
+  (not a ZIP; changed 2026-12-03).
+- What the download showed that the import has to handle:
+  - **More than one PDF from one student** (same prefix, two reports). The
+    app **warns you**, shows both files side by side, and you choose which
+    one to grade. The one you didn't choose is kept with the submission, so
+    you can switch later.
+  - **Excel and other attachments** next to the report (data sheets,
+    research trackers). They're kept and listed with the student's report,
+    but they aren't graded.
+  - **D2L's `index.html`** in the download, which lists submission times.
+    The app can read it for each student's submission time.
+- Group A and Group B are separate D2L assignments, each with its own
+  download and its own gradebook column. The app keeps them apart but lets
+  them share the same rubric and comments.
+
+### Matching files to the gradebook
+
+- The gradebook identifies students by `OrgDefinedId`, which isn't in the
+  file names. The app links them by **student name**: the name in the file
+  name is matched to `First Name` + `Last Name` in the gradebook.
+- Exact matches are linked automatically. Anything that doesn't match (a
+  nickname, a hyphenated or changed name) is shown for you to pair by hand
+  once, and the app remembers the pairing.
+- The `Alternating Lab Groups` column decides which grade column a score
+  goes into, for example `SDH - Lab 3 Report - Group A` or `… - Group B`.
+  If a student's group doesn't match the assignment they submitted to (a
+  Group B student in the Group A download), the app warns you instead of
+  guessing.
+- The exported gradebook CSV keeps D2L's layout: `OrgDefinedId`, the name
+  columns, the grade column being filled, and `End-of-Line Indicator`.
+
+---
+
+## Phase 0: Gather samples and settle the details *(no code)*
+
+Files to put in the project folder (you'll get a reminder of this list when
+building begins):
+
+1. ✅ **The rubric Excel workbook** (`211 - Rubrics 202630.xlsx`).
+2. ✅ **A D2L gradebook export** (`Fall 2026 BIO211L-51 …GradesExport….csv`),
+   edited to add `Last Name`, `First Name`, and `Alternating Lab Groups`
+   (Group A / Group B) after `OrgDefinedId`. All 7 names in
+   `D2L Names.xlsx` match a gradebook row exactly.
+3. ✅ **Practice reports** (`Lab 3a.pdf`, `Lab 3b.pdf`).
+4. ✅ **Comment list** (`211 - Hill QuickMarks.csv`, converted from Turnitin,
+   with a **Lab Report** column you added).
+5. ✅ **A D2L submissions download** (the `A SDH - Lab 3 Report Final…` ZIP
+   and folder) and **example file names** (`D2L Names.xlsx`).
+
+**Done when:** we have real samples to design against, and the decision
+table above is confirmed or changed.
+
+## Phase 1: Foundation
+
+- Xcode project and app shell: a document-based SwiftUI app with the
+  sidebar, PDF, and inspector layout shown above, a toolbar, menus, and a
+  placeholder app icon. All build files are kept on the `AI Files` drive.
+- Data model:
+  - **Course**: has Students, Labs, and a Comment Bank.
+  - **Lab**: has a Rubric (criteria with point levels), a list of report
+    sections, and the comments it uses.
+  - **Comment**: text, a section, and optional tags. Comments never change
+    scores.
+  - **Submission**: one student's PDF for one lab, with its annotations and
+    rubric scores.
+  - **Annotation**: page, highlighted text range, comment (from the bank or
+    a one-off), and any edits to the comment text.
+- Saving and loading, autosave, and automatic backups.
+- A test setup that follows your rules: test files go in a gitignored
+  per-run folder inside the project, every run cleans up after itself,
+  leftovers from killed runs are removed, and large inputs are cached once.
+
+**Done when:** the app opens, creates a course, and survives a restart with
+its data intact.
+
+**Status: ✅ built 2026-12-02.**
+
+- **What works:** new course documents (File ▸ New), the three-area window,
+  a lab picker, previous and next student (⌘[ and ⌘]), Course Settings
+  (General, Labs, Students), a Settings window for backups, File ▸ Back Up
+  Now, and the app icon.
+- **Checked by hand:** labs and students added in the app were still there
+  after the app was force-quit and reopened.
+- **Automated tests:** 22 tests pass (`swift test` in `LabGraderKit`). They
+  cover saving and reopening a course, the rubric scoring rules and totals,
+  comments shown only in their labs, and backups. Test files go in
+  `.test-runs/` and are removed after every run.
+- **Not covered yet:** a backup made from inside the running app (the
+  backup code is tested directly), and saving with the Save dialog (checked
+  through macOS autosave instead).
+- **Project layout:**
+  - `LabGrader.xcodeproj`: open this in Xcode.
+  - `LabGrader/`: the app's windows and views.
+  - `LabGraderKit/`: data, scoring, and backups, which can be tested without
+    opening the app.
+  - `Tools/make-app-icon.swift`: redraws the app icon.
+  - Build files go to `/Volumes/AI Files/Xcode Build Files/LabGrader`.
+
+## Phase 2: Rubric and comment bank editor
+
+- Rubric editor for each lab: criteria, point levels or ranges, and
+  descriptions.
+- **Import rubrics from your Excel workbook.** The app reads the single file,
+  finds each lab's rubric in it (by sheet or by section, depending on how
+  your workbook is laid out), and creates the labs from it. A preview screen
+  shows what was read before anything is saved. Re-importing an updated
+  workbook updates the rubrics without losing grades already entered.
+- The rubric can still be edited in the app afterwards, for small fixes.
+- Comment bank editor:
+  - Group comments by section, with sections you can rename and reorder.
+  - Add, edit, duplicate, and delete comments.
+  - Choose which labs use each comment, using checkboxes or a
+    "Lab 1 / Lab 3 / all labs" picker.
+  - **Import the comment list CSV**, reading its Lab Report column:
+    `all` means every lab, and a list like `Lab 1, 2, 3, IP` means Lab 1,
+    Lab 2, Lab 3, and the Independent Project. Rows the app can't read are
+    shown for you to fix instead of being guessed at.
+- Copy a whole lab setup (rubric and comment set) to start the next lab or
+  next semester.
+- Export and import a lab setup (rubric and comment bank) as a single file,
+  so another instructor can start their own copy of the app from yours.
+
+**Done when:** you can set up Lab 1 and Lab 3 with different rubrics and
+different comment sets, and switching labs changes what the sidebar shows.
+
+**Status: ✅ built and checked in the app 2026-12-02, including Undo.**
+
+- **Checked by hand:** imported the real workbook (5 rubrics) and comment list
+  (fixing the centrifuge row in the import table), switched labs and saw the
+  sidebar and rubric change, added and deleted a comment, and edited points.
+- **Undo (fixed 2026-12-02):** SwiftData's built-in undo didn't save undone
+  changes once the file had autosaved, could lose links between records,
+  and made the app quit during an autosave. The app now keeps its own
+  history: before each change it notes the whole course (everything but
+  report PDFs) and Undo puts that back, so the result is saved like any
+  other edit. Typing in one box counts as one step until a 3-second pause.
+  Checked in the app: change points → autosave → Undo → autosave, and the
+  file has the old points; delete Lab 3 → autosave → Undo, and its 10
+  sections, 57 lines, and 23 comment links are all back in the file.
+  Undo also works from inside the editing windows (Edit Rubric, Comment
+  Bank, Course Settings).
+
+- **What works:**
+  - **File ▸ Import ▸ Rubrics from Excel… (⇧⌘I)** reads every rubric sheet
+    in the workbook and shows a preview. For each rubric you choose a new
+    lab or an existing one; it picks the lab with the same short name
+    (Lab 1, Lab 2, Lab 3, IP, Intro) when there is one. The preview says
+    what will change and warns before scores would be lost. Re-importing
+    keeps scores for items whose wording hasn't changed.
+  - **File ▸ Import ▸ Comment List (CSV)…** shows every row, marks new
+    comments, comments already in the bank, and rows whose Lab Report value
+    can't be read. You can fix the Labs value right in the table. Rows still
+    unreadable are skipped.
+  - **Comment Bank (⌥⌘K):** report sections (rename, reorder, add, remove
+    empty ones), comments (add, duplicate, delete, reorder, search, show one
+    lab only), and an editor for the title, section, text, and which labs
+    use each comment.
+  - **Edit Rubric (⌥⌘E):** sections and items, points, labels, reordering.
+    Deleting something that already has scores asks first.
+  - The sidebar shows the selected lab's comments by section, with search.
+  - **Course Settings ▸ Labs ▸ Duplicate** copies a lab's rubric and
+    comments (not grades).
+  - **Course Settings ▸ Labs ▸ −** asks first when the lab has grades,
+    placed comments, or reports, and says how many students it affects.
+    If reports are stored, it warns that Undo won't bring them back.
+  - **File ▸ Export Course Setup… / Import ▸ Course Setup…** move labs,
+    rubrics, and comments (no students or grades) to another course file.
+- **Automated tests:** 50 tests pass, including seven for Undo and Redo. They read the real workbook (totals
+  15, 36, 64, 68, and 52) and the real comment list (Lab 1 gets 30
+  comments, Lab 2 38, Lab 3 40, IP 40).
+- **Your comment list:** the “centrifuge speed” row has
+  `method - centrifuge speed` in its Lab Report column, so it is skipped
+  until that's fixed (in the CSV, or in the import screen's Labs column).
+
+## Phase 3: PDF viewer and comment placement *(the core of the app)*
+
+- Open a student PDF with selectable text, zoom, and page navigation.
+- Sidebar shows the current lab's comments, grouped by section, in
+  collapsible groups, with a search box.
+- **Ways to place a comment:**
+  1. Select text, then drag a comment onto the selection (or click it).
+  2. Drag a comment straight onto a word. The sentence under the pointer is
+     highlighted. You can adjust the highlight afterwards with handles.
+  3. Drop a comment on blank space for a general comment, which gets a pin
+     instead of a highlight.
+- Comment boxes are placed next to their highlights, following the
+  "Comment placement" rules above: level with the line, in the nearest
+  margin, with short connector lines, and only spread apart as much as
+  needed to avoid overlapping.
+- Edit a placed comment's text for one student only, without changing the
+  bank. You can also add a one-off comment.
+- Move, delete, and undo or redo. (Undo keeps the course without report
+  PDFs, so deleting a submission that has a PDF needs its PDF kept for
+  Undo too. See the note in `CourseState.swift`.)
+- Highlight colors by section (optional).
+- Reports are always typed PDFs with selectable text, so scanned reports
+  aren't supported.
+
+**Done when:** you can fully comment a real sample report, close the app,
+reopen it, and everything is still where you left it.
+
+**Status: ✅ built and checked in the app 2026-12-02.**
+
+- **Checked by hand** on `Lab 3a.pdf` (19 pages), for a practice student:
+  - Dragged a comment onto a word: the whole sentence was highlighted
+    (five lines), with its box level with the first line in the right
+    margin.
+  - Selected text, then clicked a comment: it went on exactly that text.
+  - Dropped a comment on blank space: it got a pin.
+  - Added a one-off comment (⌥⌘M).
+  - Edited a placed comment's wording for this student only.
+  - Shortened a highlight with its handle, moved a pin, deleted a comment,
+    and used Undo and Redo for each.
+  - Saved, quit, and reopened: all four comments came back where they
+    were, with the edited wording.
+- **How it works:**
+  - Drag any comment from the sidebar onto the report. A dashed outline
+    shows what will be highlighted before you let go.
+  - Click a comment in the sidebar to put it on the selected text.
+  - Click a box (or its pin) to select it. Handles appear at both ends of
+    its highlight, and they snap to whole words. Double-click or press
+    Return to edit the wording. Delete removes it; right-click has the
+    same choices.
+  - **Grading ▸ Add Your Own Comment… (⌥⌘M)** puts a comment that isn't
+    in the bank on the selected text, or as a pin.
+  - The page widens for the comment column only when there are comments,
+    and every page widens by the same amount.
+  - Highlights are colored by report section. Turn this off in
+    **Settings ▸ Grading** to make them all yellow.
+  - Zoom with ⌘+, ⌘−, and ⌘0, or the buttons under the report. The bar
+    under the report shows the page number and how many comments there are.
+  - **Grading ▸ Add Report for This Student…**, or drop a PDF on the empty
+    report area. Scanned PDFs with no text are turned away with a message.
+- **Fixed during the check:**
+  - Some reports have a big title on page 1. That made every body line on
+    the page look like the end of a paragraph, so only one line was
+    highlighted. Paragraph ends are now found the way text is set: a line
+    ends a paragraph only if the next line's first word would have fit
+    on it.
+  - The sidebar's "No report" and the comment count now update right away,
+    not only after a save.
+  - Comments on a report that was just opened now draw straight away. Before,
+    they only appeared after scrolling.
+- **Saved data:** the course file gained a few fields for this phase: the
+  report's ID, and each comment's text range and pin position. These were
+  added to the existing file format, which is fine because there are no
+  real course files yet. Once real grading starts, format changes will need
+  a proper upgrade step.
+- **Automated tests:** 68 tests pass. The new ones cover finding sentences
+  and paragraphs in both sample reports, snapping highlights to words,
+  where boxes go (level with the line, nearest margin, no overlaps,
+  spilling to the other side when a margin is full), pins, and drawing
+  comments into a PDF.
+
+## Phase 4: Rubric scoring and class roster
+
+- Roster: import from a D2L classlist CSV or a gradebook export that
+  includes names, or type names in.
+- Import submissions in bulk, by pointing the app at the folder or ZIP you
+  download from D2L. Files are grouped by their D2L prefix (see "D2L file
+  names" above), and the prefix is saved with each submission for export.
+- Rubric panel next to the PDF, for scoring each student with the
+  Unsatisfactory / Needs Improvement / Proficient buttons and automatic
+  totals (see "Rubric scoring" above).
+- Files that aren't PDFs (for example, an occasional .docx) are not
+  imported. They are listed in a short report so you can convert them to
+  PDF and import them again.
+- You enter every score yourself. Placing a comment never changes a score.
+- Running total, a grading status for each student (not started / in
+  progress / done), and Next and Previous student buttons.
+
+**Done when:** you can grade a whole sample class from start to finish
+without leaving the app.
+
+### Phase 4 status: built and checked (2026-12-02)
+
+- **Checked by hand** with the sample gradebook export and a copy of the
+  Lab 3 D2L download (renamed to the practice students):
+  - Imported the class list: 7 students with their groups. Importing it
+    again changes nothing.
+  - Imported the download into Lab 3. The app guessed the lab and the
+    group from the download's name, matched 5 students by name, and
+    flagged the rest: one D2L name that didn't match (paired by hand),
+    one student with two PDFs (the bigger one was chosen), and students
+    from the other group.
+  - Scored a whole report with the buttons, keys 1/2/3, Space for the
+    check-only items, typed Needs Improvement points (bad values are
+    refused with a message), and "Mark Unscored Items Proficient".
+    Totals, "n left" counts, and the sidebar status updated as I went.
+    Mark as Done (⇧⌘D) only turned on once every item was scored.
+  - Switched a student to their other PDF, and undid it.
+  - Next / Previous student, and the group filter.
+  - Saved, quit, and reopened: scores, status, other files, and the
+    remembered D2L name all came back. Importing the same download again
+    matched every student, skipped reports already there, and offered
+    "Replace their report" for each. Replacing one and undoing it worked.
+- **How it works:**
+  - **File ▸ Import ▸ Class List (CSV)…** reads a D2L gradebook export or
+    classlist. Students are matched by OrgDefinedId, then by name. It adds
+    and updates students; it never removes anyone, and grades in the file
+    are ignored. Also in **Course Settings**.
+  - **File ▸ Import ▸ Submissions from D2L… (⌥⌘I)** takes the folder or the
+    ZIP. Each row shows who the files belong to, which PDF will be graded,
+    the other files, and anything to check. A name you pair by hand is
+    remembered, so the next download matches it.
+  - Files that aren't PDFs (such as Excel data) are kept with the student,
+    not dropped. The bar under the report lists them ("2 Other Files"):
+    open any of them, or for a PDF, **Grade This PDF Instead**. A student
+    with no PDF is still imported with their files, and the summary says
+    to convert the report and add it.
+  - Each section header shows its points, how many items are left, and a
+    menu to mark the rest Proficient or clear the section.
+- **Fixed during the check:** the score buttons were cut off ("Unsatisfac…")
+  and now shorten neatly; Escape now cancels typing points; a points error
+  is readable on a selected row; the import table's Notes column was cut
+  off; and after an import the window switches to that lab.
+- **Not done:** D2L's `index.html` isn't read (the hand-in times come from
+  the file names). The course backup file doesn't yet include remembered
+  D2L names or the other files.
+- **Saved data:** students gained their remembered D2L names, and
+  submissions gained their other files. As in Phase 3, these were added to
+  the existing format.
+- **Automated tests:** 82 tests pass. The new ones cover reading the class
+  list, matching names (accents, case, remembered pairings), reading D2L
+  file names and dates, the real sample folder and ZIP, choosing between
+  two PDFs, replacing a report, grading the other PDF, undoing an import,
+  and the grading status.
+- **Not tried in the app:** opening an Excel file from the "Other Files"
+  menu (it would have opened Excel on your screen).
+
+### Changes after Phase 4, from your first grading (2026-12-03)
+
+All built and **checked in the app** on 2026-12-03, in a practice course
+(the sample rubrics, comment list, practice class list, and `Lab 3a.pdf`):
+
+- **Rubric shading:** scored items are gray, items still to score are
+  white (check-only items turn gray when checked).
+- **Bug fix:** after a few clicks, scored items stayed white and showed
+  "–" even though the score was saved and the total was right. Each row
+  now redraws whenever any score changes. Checked by clicking Proficient
+  on 10 items in a row, and by changing a score that was already set.
+- **Add Comment button** (solid blue) appears just below selected text,
+  for a comment written for this student only. Also in the right-click
+  menu and Grading ▸ Add Your Own Comment… (⌥⌘M).
+- **Double-click the report** to type a comment there: on the sentence,
+  or as a pin on blank space.
+- **Note under a placed bank comment:** hover over or select the comment,
+  click the round + hanging below it, and type. The note shows in italics
+  under the comment, on this student's report only, and the button turns
+  into a pencil for editing it. Also in the comment's editor and its
+  right-click menu. Undo and Redo work, and notes are kept when the
+  course is saved and reopened.
+- **New course start-up** says **Import Rubrics…** (each rubric in the
+  workbook becomes a lab) instead of Add Labs….
+- **Fixed during the check:** the Add Comment button had no background and
+  sat on top of the next line of text; the + button covered the last line
+  of a note.
+- **Automated tests:** 83 pass, including the note.
+
+Open question: "highlight an area" was taken to mean selecting text. If it
+meant drawing a box around a figure or table, that's a new kind of
+comment (for now, use a pin).
+
+## Phase 5: Export
+
+- **Commented PDF** for each student, with comments placed next to the text
+  exactly as they appear on screen.
+- **Filled rubric** for each student: scores, criterion comments, and the
+  total.
+- **One combined PDF per student** for D2L: the filled rubric first, then
+  the report with your comments (decided 2026-12-03).
+- **Batch export** for a whole lab. Every file keeps its D2L prefix and
+  student name (see "D2L file names" above). The PDFs are saved as plain
+  files in a folder for the lab, not a ZIP, since each student gets one PDF
+  (changed 2026-12-03).
+- **Gradebook CSV** that matches your example CSVs column for column, so it
+  imports without editing. It can export one lab or all labs at once.
+- **A rubric workbook for each student** *(added 2026-12-03, details
+  2026-12-03)*:
+  - The app makes each student's file by copying the same workbook the
+    rubrics were loaded from (`211 - Rubrics 202630.xlsx`), so it keeps
+    every tab: Grade Breakdown and one rubric tab per lab, with your
+    formatting. The app keeps its own copy of that workbook in the course
+    file when the rubrics are imported, so the original can be moved or
+    renamed later.
+  - Each file is named **Last, First** for the student, as in
+    `Ocotpus, Gino.xlsx`.
+  - When a lab is exported, the app fills in that lab's tab in each
+    student's file:
+    - an "x" in the Unsatisfactory, Needs Improvement, or Proficient
+      column for each scored item, the "check boxes" the sheet already
+      uses (its "Points awarded" formulas read those x's);
+    - an "x" under Proficient for each check-only item that's checked
+      (the AI statement rows), and none if it isn't;
+    - the points awarded for each item. For a Needs Improvement score the
+      points are typed straight into "Points awarded" in place of that
+      row's formula (decided 2026-12-03), since the formula only handles
+      Unsatisfactory and Proficient.
+  - The workbook's own formulas (section totals, Final Paper Grade, Grade
+    Breakdown) are kept, and Excel is told to recalculate them when the
+    file opens, so the totals are right.
+  - Exporting a lab again updates that tab only. Other labs' tabs, and
+    anything you've typed in the file yourself, are left alone.
+  - This is in addition to the rubric PDF for the lab, not instead of it.
+  - **Where:** one folder for the course. You pick it the first time;
+    the app remembers it and updates the same files at every export.
+  - **Scores only:** comments stay on the PDF and don't go into the tab.
+
+- **Resubmission round (Lab 2 only)** *(decided 2026-12-03)*: your
+  gradebook has Report and Resubmit columns for Lab 2 only.
+  - A lab can be marked as having a resubmission round (on for Lab 2). It
+    has its own scores and comments, starting from the first round's
+    scores, and its score goes to the Resubmit column. D2L works out the
+    "Final" column itself, so the app doesn't export it.
+  - In each student's workbook, exporting the resubmission copies the
+    Lab 2 tab to a new tab labelled as the resubmit (such as
+    "Rubric - Lab 2 Resubmit") if the file doesn't already have one, and
+    fills that tab in. The first-round Lab 2 tab is left as it was.
+  - The Grade Breakdown tab only lists points possible and doesn't link
+    to the rubric tabs, so nothing there needs changing.
+
+**Done when:** the exported files open correctly in Preview, Acrobat, and
+D2L's viewer, the gradebook CSV imports into your gradebook, and a
+student's workbook opens in Excel with the graded lab's tab filled in and
+its totals right.
+
+**Note from Phase 3:** when PDFKit saves or redraws `Lab 3b.pdf`, the copy's
+text can no longer be selected or searched (a problem with that file's
+fonts). `Lab 3a.pdf` is fine. The export must check that exported reports
+still look right and still have their text, and fall back to drawing the
+original pages unchanged with the comments added on top.
+
+### Phase 5 status: built and checked (2026-12-03)
+
+**How to export:** File ▸ Export for D2L… (⇧⌘E). Pick the lab, the round
+(Lab 2 only), and which students: reports marked done, or every graded
+report. Then turn on what you want: the feedback PDFs, the gradebook CSV,
+the student workbooks. File ▸ Save Feedback PDF for This Student… saves one
+student's PDF.
+
+- **Feedback PDF:** the filled rubric first (scores, section totals, the
+  total, and a red note if items aren't scored yet), then the report with
+  your comments where they sit on screen. The app has no per-item comments,
+  so comments appear on the report pages, not in the rubric.
+- **Lab 3b-type files:** each exported report is checked for its text. When
+  redrawing loses it (as with `Lab 3b.pdf`), the app keeps the original
+  pages byte for byte and adds the rubric and the comments on top, so the
+  text stays selectable and searchable.
+- **PDF folder** *(changed 2026-12-03, was a ZIP)*: one folder per lab and
+  round, such as "Lab 3 - Full Report - Feedback PDFs", with one PDF per
+  student. Each file is named with the D2L prefix and D2L's spelling of the
+  student's name. Exporting again replaces the files of the same name.
+- **Gradebook CSV:** `OrgDefinedId`, `Last Name`, `First Name`, the grade
+  columns, and `End-of-Line Indicator`, as in D2L's export. Each group's
+  scores go to that group's column (picked for you from the gradebook export
+  you imported the class list from; you can change it, or choose a different
+  export). Only the written report columns are offered: Introduction Report,
+  Lab 1 Report, Lab 2 Report and Resubmit, Lab 3 Report, and Proposal: Final
+  Report. Prelab questions, drafts, the comments reflection, the other
+  proposal steps, reflective writing, and peer review are left out
+  (2026-12-03). "This lab only" or "Every lab". A student's cell in the other
+  group's column is left blank.
+- **Workbooks:** "Last, First.xlsx" in the folder you pick once for the
+  course. The rubric workbook is kept in the course when rubrics are
+  imported; for a course whose rubrics were imported before Phase 5, choose
+  the workbook in the Export window.
+- **Resubmission (Lab 2):** turned on by itself when the gradebook export
+  has a Lab 2 Resubmit column, or by hand in Course Settings ▸ Labs. A
+  First Round / Resubmission switch appears in the toolbar. Until you change
+  anything, the resubmission shows the first round's scores; the first
+  change makes the resubmission, starting from them. Its export goes to the
+  Resubmit column and to a "Rubric - Lab 2 Resubmit" tab.
+
+**Checked in the app** in a practice course with the anonymized students:
+- Gino (Lab 3b, fully scored with one Needs Improvement, one comment) and
+  Steve (Lab 3a, partly scored, one comment) exported to a ZIP, CSV, and
+  two workbooks.
+- The ZIP tested clean. The CSV had each score in the right group's column.
+- Both PDFs kept their text and showed the comments where they were placed.
+  Gino's opened in Acrobat with no repair prompt.
+- Excel opened both workbooks with no repair prompt. The totals
+  recalculated (67/68, sections 1, 8, and so on), and the copied "Lab 2
+  Resubmit" tab kept its formatting and formulas.
+- The Lab 2 resubmission export went to the Resubmit column.
+- Checked again after the 2026-12-03 changes: the orange count, the
+  column menus (only "Don't export" and the 10 report columns), and the
+  PDF folder. The PDF had the rubric first, then the report with its text,
+  and a second export replaced it cleanly.
+
+Still to check yourself:
+- Uploading a feedback PDF to D2L and viewing it in D2L's viewer.
+- Importing the CSV into the real gradebook. It's not yet confirmed whether
+  D2L treats a blank cell as "leave unchanged".
+
+- **Rubric panel:** "n items left to score" is orange, like each section's
+  "n left" (2026-12-03).
+
+- **Fix (2026-12-03): blank rubric item.** A selected rubric item went
+  blank: macOS turned its text white for the blue selection, but the
+  item's own gray or white background covered the blue. The text now keeps
+  its normal color, and the selected item gets a light accent tint and
+  outline. Checked in the app 2026-12-03: selected scored, unscored and
+  checkbox items all keep dark, readable text, including after scoring with
+  the number keys.
+
+- **Fix (2026-12-03): next rubric item cut off.** Scoring with 1, 2 or 3
+  moves to the next item, but the list scrolled only far enough to touch it,
+  so it sat partly hidden at the bottom edge. The next item now comes up to
+  a quarter of the way down the rubric, in full, with the items after it
+  showing below.
+
+Small notes:
+- In the Lab 3 tab, "Final Paper Grade" reads "67/68", but the cell is too
+  narrow for the big font, so Excel shows "67/". The same happens when the
+  score is typed by hand. Widening column F, or a smaller font, fixes it in
+  your template.
+- While checking, a click on a level button in the resubmission preview
+  didn't register once; a second click did. I couldn't make it happen
+  again.
+
+## Phase 6: Polish for heavy grading sessions
+
+- Keyboard shortcuts: the left and right arrow keys move between students
+  (as ⌘[ and ⌘] do now). No number keys for comments: 1, 2 and 3 stay for
+  rubric scoring (decided 2026-12-03).
+- A "Favorites" group at the top of the comments sidebar. No "Recently
+  used" group: comments are grouped by rubric section, so the ones in use
+  at any moment are already close together (decided 2026-12-03).
+- Statistics on how often each comment is used, for each lab. This shows
+  which mistakes were most common, which helps with teaching.
+- Spell-check in comment text.
+- Speed tuning for long reports and large classes.
+
+### Phase 6 status: built and checked (2026-12-03)
+
+How to use the new parts:
+
+- **Arrow keys:** ← and → move to the previous and next student from
+  anywhere in the course window: the class list, the rubric, or the report.
+  While you're typing (a comment, the search field, Needs Improvement
+  points) they move the text cursor instead. ⌘[ and ⌘] still work.
+- **Favorites:** right-click a comment in the sidebar and choose Add to
+  Favorites. Starred comments get a yellow star and are also listed in a
+  Favorites group at the top of the comments, with their section's name.
+  The Comment Bank has a Favorite switch for each comment too. Undo works.
+- **Comment statistics:** Grading ▸ Comment Statistics… (⌥⌘U), or the
+  chart button next to Edit above the comments. For the lab you choose (and
+  the round, for Lab 2), it lists each comment with the times it was placed
+  and how many reports got it, as a number, a percentage, and a bar. Most
+  used comes first; click a column heading to sort another way. "Show
+  comments not used yet" adds the rest. Comments you wrote yourself are
+  counted in the line at the top.
+- **Spell-check:** misspelled words in comment text get a red underline as
+  you type: your own comments, notes under a comment, and the Comment Bank.
+  Right-click a word for suggestions. Nothing is corrected for you, so
+  names and scientific terms stay as typed. (This Mac is set to never
+  underline misspellings in any app; Lab Grader now allows it for itself
+  only. Other apps keep that setting.)
+- **Speed:** each score or comment used to make Undo copy the whole
+  course. In a made-up class of 60 students, with all 5 labs graded and 25
+  comments per report, that took about 1.1 seconds per keypress, and
+  1.2 seconds per Undo. Scores, comments, Done, and adding a report now
+  keep only that student's report for that lab: under 1 ms, and 14 ms to
+  undo. Changes to the whole course (rubrics, the comment bank, favorites,
+  the class list) are about 15 times quicker too (60–70 ms). The course
+  loads its records a little at a time in the first seconds after it
+  opens, so the first of those doesn't wait either. Report totals in the
+  class list are also about 6 times quicker.
+
+Checks:
+
+- 112 kit tests pass, and `.test-runs` is empty afterward. New tests cover
+  opening a course saved before this phase, Undo for one report (scores,
+  a report made by a score, placed comments) mixed with whole-course steps,
+  preloading, and the statistics.
+- The course file gained one field (the favorite star). A copy of your
+  Test section course opened in the new build with every record kept
+  (6 students, 6 reports, 176 scores, 11 placed comments, 45 bank
+  comments, 5 labs) and saved in the new layout. A course saved by this
+  build can't be opened by an older build.
+- Checked in the app with a practice course: arrow keys from the class
+  list, rubric and report, and not while typing; favorites (sidebar, Comment
+  Bank, saved and reopened); the statistics window; red underlines in own
+  comments and the Comment Bank; ⌘Return to add; Undo of a score, a
+  comment, and typing in the Comment Bank.
+- Fixed along the way: the "N comments" count under the report didn't
+  change after Undo removed or brought back a comment.
+
+### Changes after Phase 6 (2026-12-03)
+
+- **Deleting a comment in the Comment Bank** now takes it out of the middle
+  column at once. Before, it stayed listed until the Comment Bank was
+  closed and opened again (it was taken off the course but not off its
+  section's list). Undo puts it back in its section with its labs. The
+  Comment Bank also redraws after Undo and Redo now.
+- **Export Comment List (CSV)**: a button next to Import Comment List in the
+  Comment Bank, and File ▸ Export Comment List (CSV)…. It writes the same
+  columns as your QuickMarks file (Section, Title, Comment, Lab Report),
+  sections and comments in bank order, labs written like "Lab 1, 2, 3, IP"
+  or "all", and opens in Excel. Importing the file into another course gives
+  the same comment bank. Favorites aren't in the file.
+- Checks: 117 kit tests pass (new: the export layout and quoting, exporting
+  your real comment list and importing it again, and Undo of a deleted
+  comment), and `.test-runs` is empty afterward. In the app with a practice
+  course: a deleted comment left the list at once and the counts dropped;
+  the exported file had the 44 remaining comments with the same Lab Report
+  column as your original file.
+
+## Later ideas (optional)
+
+- Accept Word (.docx) submissions by converting them to PDF on import.
+
+Dropped on 2026-12-03: comparing a student's Lab 1 and Lab 3 feedback.
+
+---
+
+## Decisions log
+
+Settled on 2026-12-02:
+
+- **Rubrics:** read from one Excel workbook that holds the rubrics for all
+  labs. The layout will be read from the file once you add it.
+- **Comment placement:** as close to the text as possible.
+- **Gradebook export:** a CSV that matches your example files.
+- **LMS:** D2L, for both collecting and returning work.
+- **Submissions:** always typed PDFs, never scanned.
+- **Other users:** each instructor runs a separate copy with their own
+  students.
+- **Comments and scores:** placing a comment never changes a score.
+- **Exported file names:** keep the D2L `number-number` prefix, for both
+  the commented PDF and the rubric.
+- **Non-PDF reports:** rare exceptions. You convert them yourself.
+
+- **Matching students:** by name between the file names and the gradebook,
+  using the `Alternating Lab Groups` column to pick the grade column.
+
+- **Two files from one student:** warn, show both, and you choose.
+- **Technology:** a native Mac app (Swift, SwiftUI, PDFKit, SwiftData) with
+  a polished, standard Mac look.
+- **Xcode:** installed at `/Volumes/AI Files/Xcode.app`, where other apps can
+  use it too.
+- **Rubric scoring:** each item is Unsatisfactory (0 points), Needs
+  Improvement (points you type in), or Proficient (full points). Totals
+  recalculate automatically.
+- **Sample files:** the gradebook, `D2L Names.xlsx`, and the submissions
+  download are separate examples of each format. They aren't meant to match
+  each other, for example in names or groups. Tests use them only to check
+  that each format is read correctly.
+
+All the Phase 0 files are in, and Xcode 26.6 is installed on the `AI Files`
+drive (set up 2026-12-02). Phases 1 to 6 are built (Phases 5 and 6 on
+2026-12-03), so every planned phase is done. The only idea left is the
+optional Word (.docx) import above.

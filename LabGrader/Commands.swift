@@ -1,0 +1,121 @@
+import SwiftUI
+
+/// Actions the menu bar can send to the course window in front.
+struct CourseActions {
+    var previousStudent: (() -> Void)?
+    var nextStudent: (() -> Void)?
+    var toggleRubric: () -> Void
+    var openCourseSettings: () -> Void
+    var openCommentBank: () -> Void
+    var openCommentStatistics: () -> Void
+    var editRubric: (() -> Void)?
+    var importRubrics: () -> Void
+    var importComments: () -> Void
+    var importSetup: () -> Void
+    var exportSetup: () -> Void
+    var exportComments: () -> Void
+    var exportForD2L: () -> Void
+    /// Saves the selected student's feedback PDF.
+    var saveFeedbackPDF: (() -> Void)?
+    var backUpNow: () -> Void
+    var zoomIn: (() -> Void)?
+    var zoomOut: (() -> Void)?
+    var zoomToFit: (() -> Void)?
+    var addOwnComment: (() -> Void)?
+    var addReport: (() -> Void)?
+    var importRoster: () -> Void
+    var importSubmissions: () -> Void
+    /// Marks the selected student's report done, or not done.
+    var toggleDone: (() -> Void)?
+    var isDone: Bool
+}
+
+extension FocusedValues {
+    @Entry var courseActions: CourseActions?
+}
+
+struct LabGraderCommands: Commands {
+    @FocusedValue(\.courseActions) private var actions
+
+    var body: some Commands {
+        SidebarCommands()
+
+        CommandGroup(replacing: .importExport) {
+            Menu("Import") {
+                Button("Submissions from D2L (Folder or ZIP)…") { actions?.importSubmissions() }
+                    .keyboardShortcut("i", modifiers: [.command, .option])
+                Button("Class List (CSV)…") { actions?.importRoster() }
+                Divider()
+                Button("Rubrics from Excel…") { actions?.importRubrics() }
+                    .keyboardShortcut("i", modifiers: [.command, .shift])
+                Button("Comment List (CSV)…") { actions?.importComments() }
+                Divider()
+                Button("Course Setup…") { actions?.importSetup() }
+            }
+            .disabled(actions == nil)
+            Button("Export for D2L…") { actions?.exportForD2L() }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
+                .disabled(actions == nil)
+            Button("Save Feedback PDF for This Student…") { actions?.saveFeedbackPDF?() }
+                .disabled(actions?.saveFeedbackPDF == nil)
+            Button("Export Comment List (CSV)…") { actions?.exportComments() }
+                .disabled(actions == nil)
+            Divider()
+            Button("Export Course Setup…") { actions?.exportSetup() }
+                .disabled(actions == nil)
+        }
+
+        CommandGroup(after: .saveItem) {
+            Button("Back Up Now") { actions?.backUpNow() }
+                .keyboardShortcut("b", modifiers: [.command, .option])
+                .disabled(actions == nil)
+        }
+
+        CommandGroup(after: .sidebar) {
+            Button("Show or Hide Rubric") { actions?.toggleRubric() }
+                .keyboardShortcut("r", modifiers: [.command, .option])
+                .disabled(actions == nil)
+            Divider()
+            Button("Zoom In") { actions?.zoomIn?() }
+                .keyboardShortcut("+", modifiers: .command)
+                .disabled(actions?.zoomIn == nil)
+            Button("Zoom Out") { actions?.zoomOut?() }
+                .keyboardShortcut("-", modifiers: .command)
+                .disabled(actions?.zoomOut == nil)
+            Button("Zoom to Fit") { actions?.zoomToFit?() }
+                .keyboardShortcut("0", modifiers: .command)
+                .disabled(actions?.zoomToFit == nil)
+        }
+
+        CommandMenu("Grading") {
+            Button("Previous Student") { actions?.previousStudent?() }
+                .keyboardShortcut("[", modifiers: .command)
+                .disabled(actions?.previousStudent == nil)
+            Button("Next Student") { actions?.nextStudent?() }
+                .keyboardShortcut("]", modifiers: .command)
+                .disabled(actions?.nextStudent == nil)
+            Divider()
+            Button("Add Your Own Comment…") { actions?.addOwnComment?() }
+                .keyboardShortcut("m", modifiers: [.command, .option])
+                .disabled(actions?.addOwnComment == nil)
+            Button("Add Report for This Student…") { actions?.addReport?() }
+                .disabled(actions?.addReport == nil)
+            Button(actions?.isDone == true ? "Mark as Not Done" : "Mark as Done") { actions?.toggleDone?() }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+                .disabled(actions?.toggleDone == nil)
+            Divider()
+            Button("Comment Bank…") { actions?.openCommentBank() }
+                .keyboardShortcut("k", modifiers: [.command, .option])
+                .disabled(actions == nil)
+            Button("Comment Statistics…") { actions?.openCommentStatistics() }
+                .keyboardShortcut("u", modifiers: [.command, .option])
+                .disabled(actions == nil)
+            Button("Edit Rubric…") { actions?.editRubric?() }
+                .keyboardShortcut("e", modifiers: [.command, .option])
+                .disabled(actions?.editRubric == nil)
+            Button("Course Settings…") { actions?.openCourseSettings() }
+                .keyboardShortcut(",", modifiers: [.command, .option])
+                .disabled(actions == nil)
+        }
+    }
+}

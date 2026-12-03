@@ -1,0 +1,219 @@
+import Foundation
+import PDFKit
+import SwiftData
+
+/// A D2L download matched against a course's students, ready to import into
+/// one lab. Each row can be changed before importing: who the files belong
+/// to, which PDF is graded, and whether to replace a report that's already
+/// there.
+@MainActor
+public struct SubmissionImportPlan {
+    /// Who a row's files go to.
+    public enum Owner: Hashable {
+        case student(PersistentIdentifier)
+        /// A new student, named as in D2L.
+        case newStudent
+        /// Not imported.
+        case skip
+    }
+
+    public struct Row: Identifiable {
+        public var submission: D2LSubmission
+        public var owner: Owner
+        /// Whether `owner` was found by name (or a remembered pairing), as
+        /// opposed to chosen by hand.
+        public var matchedAutomatically: Bool
+        /// The PDF to grade (its D2L file name), or nil when there's no
+        /// PDF with text.
+        public var reportFile: String?
+        /// PDFs with no text to highlight, such as scans.
+        public var pdfsWithoutText: Set<String>
+        /// Whether the student already has a report in this lab, and how
+        /// many comments are placed on it.
+        public var existingReport: Bool
+        public var existingComments: Int
+        /// For a student who already has a report: use this one instead.
+        public var replaceExisting: Bool
+
+        public var id: String { submission.prefix }
+
+        /// More than one PDF could be the report, so the choice should be
+        /// checked.
+        public var hasReportChoice: Bool { submission.pdfs.count - pdfsWithoutText.count > 1 }
+        public var hasNoReport: Bool { reportFile == nil }
+        /// Whether importing this row changes anything.
+        public var willImport: Bool { owner != .skip && (!existingReport || replaceExisting) }
+    }
+
+    public var rows: [Row]
+    /// 1 for first submissions, 2 for resubmissions.
+    public var round: Int
+
+    public init(download: D2LDownload, course: Course, lab: Lab, round: Int = 1) {
+        self.round = round
+        let students = course.students
+        rows = download.submissions.map { submission in
+            let match = Self.student(named: submission.studentName, in: students)
+            let candidates = submission.pdfs
+            let withoutText = Set(candidates.filter { !Self.hasText($0.data) }.map(\.fileName))
+            // With several PDFs, start with the biggest: usually the full
+            // report rather than a draft or a figure.
+            let report = candidates.filter { !withoutText.contains($0.fileName) }
+                .max { $0.data.count < $1.data.count }
+            let existing = match?.submission(for: lab, round: round)
+            return Row(submission: submission,
+                       owner: match.map { .student($0.persistentModelID) } ?? .newStudent,
+                       matchedAutomatically: match != nil,
+                       reportFile: report?.fileName,
+                       pdfsWithoutText: withoutText,
+                       existingReport: existing?.pdfData != nil,
+                       existingComments: existing?.annotations.count ?? 0,
+                       replaceExisting: false)
+        }
+    }
+
+    /// The student a D2L name belongs to: the one whose name matches, or
+    /// who was paired with that name before. Nil if none, or if several do.
+    public static func student(named name: String, in students: [Student]) -> Student? {
+        let key = NameKey.key(name)
+        let matches = students.filter { student in
+            NameKey.key(first: student.firstName, last: student.lastName) == key
+                || student.d2lNames.contains { NameKey.key($0) == key }
+        }
+        return matches.count == 1 ? matches[0] : nil
+    }
+
+    static func hasText(_ data: Data) -> Bool {
+        guard let document = PDFDocument(data: data) else { return false }
+        return ReportText.hasText(document)
+    }
+
+    /// Points a row at a student (or a new student, or none), and updates
+    /// what it knows about that student's existing report.
+    public mutating func setOwner(_ owner: Owner, ofRow id: String, course: Course, lab: Lab) {
+        guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
+        rows[index].owner = owner
+        rows[index].matchedAutomatically = false
+        let existing = student(for: owner, in: course)?.submission(for: lab, round: round)
+        rows[index].existingReport = existing?.pdfData != nil
+        rows[index].existingComments = existing?.annotations.count ?? 0
+        rows[index].replaceExisting = false
+    }
+
+    public func student(for owner: Owner, in course: Course) -> Student? {
+        guard case .student(let id) = owner else { return nil }
+        return course.students.first { $0.persistentModelID == id }
+    }
+
+    /// Whether a row's student is in a different group from the
+    /// assignment's, such as a Group B student in the Group A download.
+    public func isInOtherGroup(_ row: Row, group: String?, course: Course) -> Bool {
+        guard let group, !group.isEmpty, let student = student(for: row.owner, in: course),
+              !student.group.isEmpty else { return false }
+        return NameKey.key(student.group) != NameKey.key(group)
+    }
+
+    public struct Result: Equatable, Sendable {
+        public var imported = 0
+        public var replaced = 0
+        public var newStudents = 0
+        public var skipped = 0
+        /// D2L names of students who handed in no PDF with text. Their
+        /// files are kept so the report can be converted and added.
+        public var withoutReport: [String] = []
+        /// D2L names remembered for students paired by hand.
+        public var namesRemembered = 0
+    }
+
+    /// Imports the rows into the lab. New students get the assignment's
+    /// group. Students paired by hand remember their D2L name, so the next
+    /// download matches them automatically.
+    @discardableResult
+    public func apply(to lab: Lab, course: Course, group: String?, context: ModelContext) -> Result {
+        var result = Result()
+        for row in rows {
+            guard row.willImport else {
+                result.skipped += 1
+                continue
+            }
+            let student: Student
+            switch row.owner {
+            case .skip:
+                continue
+            case .newStudent:
+                let name = Self.splitName(row.submission.studentName)
+                student = Student(firstName: name.first, lastName: name.last, group: group ?? "")
+                context.insert(student)
+                student.course = course
+                course.students.append(student)
+                result.newStudents += 1
+            case .student:
+                guard let found = self.student(for: row.owner, in: course) else { continue }
+                student = found
+                let key = NameKey.key(row.submission.studentName)
+                if NameKey.key(first: student.firstName, last: student.lastName) != key,
+                   !student.d2lNames.contains(where: { NameKey.key($0) == key }) {
+                    student.d2lNames.append(row.submission.studentName)
+                    result.namesRemembered += 1
+                }
+            }
+
+            // A new resubmission starts with the first round's scores.
+            let submission = student.makeSubmission(for: lab, round: round, context: context)
+            if row.existingReport { result.replaced += 1 } else { result.imported += 1 }
+
+            // Comments on a replaced report point at its text, so they go.
+            for annotation in submission.annotations {
+                context.delete(annotation)
+            }
+            submission.annotations = []
+            for file in submission.files {
+                context.delete(file)
+            }
+            submission.files = []
+
+            submission.d2lPrefix = row.submission.prefix
+            submission.submittedAt = row.submission.submittedAt
+            let report = row.submission.files.first { $0.fileName == row.reportFile }
+            submission.setReport(report?.data, fileName: report?.fileName ?? "")
+            if report == nil { result.withoutReport.append(row.submission.studentName) }
+            for file in row.submission.files where file.fileName != row.reportFile {
+                let kept = SubmissionFile(fileName: file.parts.originalName, data: file.data)
+                context.insert(kept)
+                kept.submission = submission
+                submission.files.append(kept)
+            }
+        }
+        return result
+    }
+
+    /// "Mary Ann Smith" becomes first "Mary Ann", last "Smith".
+    static func splitName(_ name: String) -> (first: String, last: String) {
+        let words = name.split(separator: " ").map(String.init)
+        guard words.count > 1 else { return (name, "") }
+        return (words.dropLast().joined(separator: " "), words.last!)
+    }
+}
+
+extension Submission {
+    /// Grades one of the student's other PDFs instead of the current report.
+    /// The current report joins their other files, and comments placed on
+    /// it are removed, since they point at its text.
+    public func gradeInstead(_ file: SubmissionFile, context: ModelContext) {
+        guard file.isPDF, let data = file.data,
+              files.contains(where: { $0.persistentModelID == file.persistentModelID }) else { return }
+        if let current = pdfData {
+            let name = D2LFileName.parse(originalFileName)?.originalName
+                ?? (originalFileName.isEmpty ? "Previous report.pdf" : originalFileName)
+            let kept = SubmissionFile(fileName: name, data: current)
+            context.insert(kept)
+            kept.submission = self
+            files.append(kept)
+        }
+        for annotation in annotations { context.delete(annotation) }
+        annotations = []
+        setReport(data, fileName: file.fileName)
+        files.removeAll { $0.persistentModelID == file.persistentModelID }
+        context.delete(file)
+    }
+}
