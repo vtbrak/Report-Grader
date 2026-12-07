@@ -16,6 +16,8 @@ struct CourseSidebar: View {
     var openCommentBank: () -> Void
     var openStatistics: () -> Void
     var importComments: () -> Void
+    /// Adds, replaces, or deletes a student's report or other files.
+    var fileAction: (Student, StudentFileAction) -> Void
 
     @State private var search = ""
 
@@ -34,8 +36,13 @@ struct CourseSidebar: View {
                     }
                 } else {
                     ForEach(students) { student in
-                        StudentRow(student: student, lab: lab, round: round)
+                        StudentRow(student: student, lab: lab, round: round,
+                                   isSelected: selection == student.persistentModelID,
+                                   fileAction: fileAction)
                             .tag(student.persistentModelID)
+                            .contextMenu {
+                                StudentFileMenuItems(student: student, lab: lab, round: round, perform: fileAction)
+                            }
                     }
                 }
             } header: {
@@ -63,9 +70,12 @@ struct StudentRow: View {
     var student: Student
     var lab: Lab?
     var round = 1
+    var isSelected = false
+    var fileAction: ((Student, StudentFileAction) -> Void)?
 
     private var submission: Submission? { lab.flatMap { student.submission(for: $0, round: round) } }
     @Environment(\.dataRevision) private var dataRevision
+    @State private var isHovering = false
 
     var body: some View {
         let _ = dataRevision
@@ -80,10 +90,23 @@ struct StudentRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
+            if let fileAction, lab != nil, isHovering || isSelected {
+                Menu {
+                    StudentFileMenuItems(student: student, lab: lab, round: round, perform: fileAction)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Add, replace, or delete this student’s report")
+                .accessibilityLabel("Report actions")
+            }
             StatusIcon(submission: submission)
         }
         .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
+        .onHover { isHovering = $0 }
+        .accessibilityElement(children: .contain)
     }
 
     private var detail: String {

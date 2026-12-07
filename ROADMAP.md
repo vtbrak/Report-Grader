@@ -785,6 +785,14 @@ Checks:
   for a student with no report, a page for a report that's in but not
   started, an orange ring that fills as rubric items are scored (hover for
   the percent), and the green check when done.
+- **Deleting or replacing a student's files** (2026-12-07): right-click a
+  student in the class list, or click the "…" that shows on the selected
+  or hovered row. For the lab being graded it offers Replace Report…,
+  Delete Report… (or Add Report… when there's none), and Delete Other File
+  for attachments. Each asks first. Deleting or replacing a report also
+  removes the comments placed on it (they point at its text) and keeps the
+  rubric scores. Edit ▸ Undo puts everything back. Checked in a practice
+  course; 120 kit tests pass.
 
 ## Later ideas (optional)
 

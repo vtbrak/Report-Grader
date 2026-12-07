@@ -433,6 +433,87 @@ struct UndoTests {
         }
     }
 
+    /// Deleting a report takes its PDF and placed comments but keeps the
+    /// scores; Undo brings the PDF and comments back.
+    @Test func deletedReportKeepsScoresAndUndoBringsItBack() throws {
+        try TestWorkspace.withFolder { folder in
+            let f = try Fixture(folder: folder)
+            defer { withExtendedLifetime(f.container) {} }
+            let submission = try #require(f.course.students[0].submission(for: f.lab))
+            let pdf = Data("%PDF-1.4 Bob's report".utf8)
+            f.step("Add Report", scope: bobsScope(f)) {
+                submission.setReport(pdf, fileName: "1-2 - Bob Bobcat - Report.pdf")
+                let annotation = Annotation(pageIndex: 0, quotedText: "data", text: "Add stats")
+                annotation.submission = submission
+                submission.updateStatus()
+            }
+            f.step("Delete Report", scope: bobsScope(f)) { submission.removeReport(context: f.context) }
+            #expect(submission.pdfData == nil)
+            #expect(submission.annotations.isEmpty)
+            #expect(submission.scores.count == 1)
+            #expect(submission.status == .inProgress)    // it still has a score
+            let saved = try f.saved()
+            #expect(try saved.fetchCount(FetchDescriptor<Annotation>()) == 0)
+            #expect(try saved.fetchCount(FetchDescriptor<ItemScore>()) == 1)
+
+            f.undo.undo()
+            #expect(submission.pdfData == pdf)
+            #expect(submission.annotations.count == 1)
+            #expect(try f.saved().fetchCount(FetchDescriptor<Annotation>()) == 1)
+        }
+    }
+
+    @Test func replacedReportDropsOldCommentsAndUndoPutsThemBack() throws {
+        try TestWorkspace.withFolder { folder in
+            let f = try Fixture(folder: folder)
+            defer { withExtendedLifetime(f.container) {} }
+            let submission = try #require(f.course.students[0].submission(for: f.lab))
+            let old = Data("%PDF-1.4 wrong file".utf8)
+            let new = Data("%PDF-1.4 right file".utf8)
+            f.step("Add Report", scope: bobsScope(f)) {
+                submission.setReport(old, fileName: "Wrong.pdf")
+                Annotation(pageIndex: 0, quotedText: "x", text: "y").submission = submission
+            }
+            let oldID = submission.reportID
+            f.step("Replace Report", scope: bobsScope(f)) {
+                submission.replaceReport(with: new, fileName: "Right.pdf", context: f.context)
+            }
+            #expect(submission.pdfData == new)
+            #expect(submission.originalFileName == "Right.pdf")
+            #expect(submission.reportID != oldID)
+            #expect(submission.annotations.isEmpty)
+            #expect(submission.scores.count == 1)
+            #expect(submission.d2lPrefix == "1-2")    // already set, so kept
+
+            f.undo.undo()
+            #expect(submission.pdfData == old)
+            #expect(submission.reportID == oldID)
+            #expect(submission.annotations.count == 1)
+        }
+    }
+
+    @Test func deletedOtherFileComesBackWithUndo() throws {
+        try TestWorkspace.withFolder { folder in
+            let f = try Fixture(folder: folder)
+            defer { withExtendedLifetime(f.container) {} }
+            let submission = try #require(f.course.students[0].submission(for: f.lab))
+            f.step("Add File", scope: bobsScope(f)) {
+                let file = SubmissionFile(fileName: "data.xlsx", data: Data("cells".utf8))
+                f.context.insert(file)
+                file.submission = submission
+            }
+            let file = try #require(submission.files.first)
+            f.step("Delete File", scope: bobsScope(f)) { submission.deleteFile(file, context: f.context) }
+            #expect(submission.files.isEmpty)
+            #expect(try f.saved().fetchCount(FetchDescriptor<SubmissionFile>()) == 0)
+
+            f.undo.undo()
+            #expect(submission.files.first?.fileName == "data.xlsx")
+            #expect(submission.files.first?.data == Data("cells".utf8))
+            #expect(try f.saved().fetchCount(FetchDescriptor<SubmissionFile>()) == 1)
+        }
+    }
+
     @Test func reportStepsAndCourseStepsUndoInTurn() throws {
         try TestWorkspace.withFolder { folder in
             let f = try Fixture(folder: folder)

@@ -89,6 +89,9 @@ struct CourseEditor: View {
     /// panel closes so the completion handler can read it.
     @State private var fileImport: CourseFileImport = .rubrics
     @State private var showsFileImporter = false
+    /// A report change from a student's right-click or "…" menu, waiting to
+    /// be confirmed.
+    @State private var pendingFileChange: PendingFileChange?
     @State private var setupExport: SetupFile?
     @State private var message: AppMessage?
     @State private var exportSummary: ExportSummary?
@@ -130,7 +133,8 @@ struct CourseEditor: View {
                           openSettings: { sheet = .settings($0) },
                           openCommentBank: { sheet = .commentBank },
                           openStatistics: { sheet = .commentStatistics },
-                          importComments: { startImport(.comments) })
+                          importComments: { startImport(.comments) },
+                          fileAction: handleFileAction)
                 .navigationSplitViewColumnWidth(min: 250, ideal: 300, max: 400)
         } detail: {
             ReportArea(course: course, lab: selectedLab, student: selectedStudent,
@@ -166,6 +170,7 @@ struct CourseEditor: View {
                 message = AppMessage(title: "Couldn't Export the Setup", detail: error.localizedDescription)
             }
         }
+        .modifier(FileChangeConfirmation(change: $pendingFileChange, apply: apply))
         .alert(item: $message) { message in
             Alert(title: Text(message.title), message: Text(message.detail))
         }
@@ -443,6 +448,11 @@ struct CourseEditor: View {
                                      detail: "It looks like a scanned or image-only PDF. Lab Grader needs a typed PDF whose text can be selected.")
                 return
             }
+            // A report that's already there is replaced only after asking.
+            if let existing = student.submission(for: lab, round: round), existing.pdfData != nil {
+                pendingFileChange = .replaceReport(existing, data: data, fileName: name)
+                return
+            }
             history.perform("Add Report", scope: .init(student: student, lab: lab)) {
                 let submission = student.makeSubmission(for: lab, round: round, prefix: D2LFileName.prefix(of: name),
                                                         context: context)
@@ -451,6 +461,36 @@ struct CourseEditor: View {
             }
         } catch {
             message = AppMessage(title: "Couldn't Open “\(name)”", detail: error.localizedDescription)
+        }
+    }
+
+    /// A choice from a student's right-click or "…" menu. The student is
+    /// selected first, so the report being changed is the one on screen.
+    private func handleFileAction(_ student: Student, _ action: StudentFileAction) {
+        selectedStudentID = student.persistentModelID
+        guard let lab = selectedLab else { return }
+        let submission = student.submission(for: lab, round: round)
+        switch action {
+        case .addReport, .replaceReport:
+            addReport(from: nil)
+        case .deleteReport:
+            if let submission, submission.pdfData != nil { pendingFileChange = .deleteReport(submission) }
+        case .deleteFile(let file):
+            if let submission { pendingFileChange = .deleteFile(submission, file) }
+        }
+    }
+
+    private func apply(_ change: PendingFileChange) {
+        let submission = change.submission
+        history.perform(change.undoName, scope: .report(of: submission)) {
+            switch change {
+            case .deleteReport:
+                submission.removeReport(context: context)
+            case .replaceReport(_, let data, let fileName):
+                submission.replaceReport(with: data, fileName: fileName, context: context)
+            case .deleteFile(_, let file):
+                submission.deleteFile(file, context: context)
+            }
         }
     }
 

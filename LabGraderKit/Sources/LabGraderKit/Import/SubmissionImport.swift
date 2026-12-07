@@ -216,4 +216,38 @@ extension Submission {
         files.removeAll { $0.persistentModelID == file.persistentModelID }
         context.delete(file)
     }
+
+    /// Takes the report PDF away, with the comments placed on it (they point
+    /// at its text). Rubric scores and other files are kept.
+    public func removeReport(context: ModelContext) {
+        removePlacedComments(context: context)
+        setReport(nil, fileName: "")
+        if scores.isEmpty { status = .notStarted }
+    }
+
+    /// Puts a different PDF in place of the report. Comments placed on the
+    /// old one are removed; rubric scores are kept.
+    public func replaceReport(with data: Data, fileName: String, context: ModelContext) {
+        removePlacedComments(context: context)
+        setReport(data, fileName: fileName)
+        if d2lPrefix.isEmpty { d2lPrefix = D2LFileName.prefix(of: fileName) }
+        if scores.isEmpty { status = .notStarted }
+    }
+
+    /// Deletes one of the student's other files.
+    public func deleteFile(_ file: SubmissionFile, context: ModelContext) {
+        guard files.contains(where: { $0.persistentModelID == file.persistentModelID }) else { return }
+        files.removeAll { $0.persistentModelID == file.persistentModelID }
+        file.submission = nil
+        context.delete(file)
+    }
+
+    private func removePlacedComments(context: ModelContext) {
+        let placed = annotations
+        annotations = []
+        for annotation in placed {
+            annotation.submission = nil
+            context.delete(annotation)
+        }
+    }
 }
