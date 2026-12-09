@@ -221,7 +221,7 @@ public enum GradebookExport {
             for (lab, round) in targets {
                 guard let submission = student.submission(for: lab, round: round), include(submission),
                       let column = columns[Target(lab: lab.uid, round: round, group: student.group)] else { continue }
-                scores[column] = submission.summary.earned
+                scores[column] = submission.total
             }
             guard !scores.isEmpty else { continue }
             rows.append(Row(orgDefinedID: student.orgDefinedID, lastName: student.lastName,

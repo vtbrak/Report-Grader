@@ -48,12 +48,18 @@ public struct RubricSheet: Sendable {
     public var roundName: String
     public var studentName: String
     public var sections: [Section]
+    /// The rubric's points, before any late penalty.
     public var earned: Double
     public var possible: Double
     public var unscoredCount: Int
+    /// Points taken off for handing in late, or 0.
+    public var latePenalty: Double
+
+    /// The grade: rubric points less the late penalty, never below 0.
+    public var total: Double { max(0, earned - latePenalty) }
 
     public init(labName: String, roundName: String = "", studentName: String, sections: [Section],
-                earned: Double, possible: Double, unscoredCount: Int) {
+                earned: Double, possible: Double, unscoredCount: Int, latePenalty: Double = 0) {
         self.labName = labName
         self.roundName = roundName
         self.studentName = studentName
@@ -61,6 +67,7 @@ public struct RubricSheet: Sendable {
         self.earned = earned
         self.possible = possible
         self.unscoredCount = unscoredCount
+        self.latePenalty = latePenalty
     }
 }
 
@@ -85,7 +92,8 @@ extension Submission {
         let total = summary
         return RubricSheet(labName: lab?.name ?? "", roundName: round > 1 ? "Resubmission" : "",
                            studentName: student?.fullName ?? "", sections: sections,
-                           earned: total.earned, possible: total.possible, unscoredCount: total.unscoredCount)
+                           earned: total.earned, possible: total.possible, unscoredCount: total.unscoredCount,
+                           latePenalty: latePenalty)
     }
 }
 
@@ -170,7 +178,7 @@ public enum RubricPDF {
                       in: CGRect(x: left, y: y - titleHeight, width: width, height: titleHeight), context: context)
             y -= titleHeight + 6
 
-            let total = "Total: \(Scoring.format(sheet.earned)) / \(Scoring.format(sheet.possible))"
+            let total = "Total: \(Scoring.format(sheet.total)) / \(Scoring.format(sheet.possible))"
             let totalWidth: CGFloat = 200
             let lineHeight = Self.height("Ag", font: Self.largeBold, width: width)
             Self.text(sheet.studentName, font: Self.large, color: Self.ink,
@@ -282,13 +290,24 @@ public enum RubricPDF {
 
         mutating func drawGrandTotal() {
             let height: CGFloat = 26
-            if y - height < bottom { newPage() }
+            let penaltyHeight: CGFloat = sheet.latePenalty > 0 ? 36 : 0
+            if y - height - penaltyHeight < bottom { newPage() }
+            if sheet.latePenalty > 0 {
+                let rubric = "Rubric: \(Scoring.format(sheet.earned)) / \(Scoring.format(sheet.possible))"
+                let late = "Late penalty: −\(Scoring.format(sheet.latePenalty))"
+                for line in [rubric, late] {
+                    Self.text(line, font: Self.large, color: Self.ink,
+                              in: CGRect(x: left, y: y - 18 + 2, width: width, height: 16),
+                              alignment: .right, context: context)
+                    y -= 18
+                }
+            }
             context.setStrokeColor(Self.ink)
             context.setLineWidth(1)
             context.move(to: CGPoint(x: left, y: y))
             context.addLine(to: CGPoint(x: left + width, y: y))
             context.strokePath()
-            let text = "Total: \(Scoring.format(sheet.earned)) / \(Scoring.format(sheet.possible))"
+            let text = "Total: \(Scoring.format(sheet.total)) / \(Scoring.format(sheet.possible))"
             Self.text(text, font: Self.largeBold, color: Self.ink,
                       in: CGRect(x: left, y: y - height + 4, width: width, height: height - 8),
                       alignment: .right, context: context)

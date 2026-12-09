@@ -60,6 +60,8 @@ public struct CourseSnapshot: Codable, Equatable, Sendable {
         public var originalFileName: String
         public var submittedAt: Date?
         public var status: String
+        /// True when marked late; nil otherwise and in older backups.
+        public var isLate: Bool?
         public var hasPDF: Bool
         public var scores: [ScoreSnapshot]
         public var annotations: [AnnotationSnapshot]
@@ -130,6 +132,7 @@ extension CourseSnapshot.SubmissionSnapshot {
         originalFileName = submission.originalFileName
         submittedAt = submission.submittedAt
         status = submission.statusRaw
+        isLate = submission.isLate ? true : nil
         hasPDF = submission.pdfData != nil
 
         var scores: [CourseSnapshot.ScoreSnapshot] = []

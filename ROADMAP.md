@@ -793,6 +793,20 @@ Checks:
   removes the comments placed on it (they point at its text) and keeps the
   rubric scores. Edit ▸ Undo puts everything back. Checked in a practice
   course; 120 kit tests pass.
+- **Late penalty** (2026-12-09): a "Late (−5 points)" checkbox at the top
+  of the rubric panel. The rubric scores as normal; the total loses 5
+  points (never below 0). The penalized total shows in the rubric header
+  (in red, with "Rubric 68 − 5" beside the checkbox), the class list, the
+  D2L grade CSV, and the feedback PDF (Rubric, Late penalty, and Total
+  lines). In the student's Excel rubric workbook, the Final Paper Grade
+  formula takes the 5 points off and a "Late: −5 points" note sits beside
+  it; exporting again after unchecking puts the plain formula back. Each
+  round of a lab is marked separately. Undo and backups keep it, and
+  courses saved before this opened unchanged. 126 kit tests pass.
+- **Under the file name**, the window showed "Untitled Course" because
+  that's the course's name until one is typed in Course Settings ▸
+  General. That placeholder is no longer shown; a named course still shows
+  its name and term.
 
 ## Later ideas (optional)
 

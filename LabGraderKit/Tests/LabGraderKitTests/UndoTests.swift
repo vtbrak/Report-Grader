@@ -514,6 +514,25 @@ struct UndoTests {
         }
     }
 
+    @Test func lateMarkIsUndoneAndSaved() throws {
+        try TestWorkspace.withFolder { folder in
+            let f = try Fixture(folder: folder)
+            defer { withExtendedLifetime(f.container) {} }
+            let submission = try #require(f.course.students[0].submission(for: f.lab))
+            f.step("Mark as Late", scope: bobsScope(f)) { submission.isLate = true }
+            #expect(try f.saved().fetch(FetchDescriptor<Submission>()).first?.isLate == true)
+            f.undo.undo()
+            #expect(!submission.isLate)
+            #expect(try f.saved().fetch(FetchDescriptor<Submission>()).first?.isLate == false)
+            f.undo.redo()
+            #expect(submission.isLate)
+            // A whole-course step keeps it too.
+            f.step("Rename Course") { f.course.name = "BIO 211 Fall" }
+            f.undo.undo()
+            #expect(submission.isLate)
+        }
+    }
+
     @Test func reportStepsAndCourseStepsUndoInTurn() throws {
         try TestWorkspace.withFolder { folder in
             let f = try Fixture(folder: folder)

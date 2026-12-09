@@ -61,10 +61,16 @@ struct BackupTests {
             #expect(snapshot.comments.first?.section == "General")
             let submission = try #require(snapshot.students.first?.submissions.first)
             #expect(submission.hasPDF)
+            #expect(submission.isLate == nil)
             #expect(submission.scores.first?.points == 0.5)
             #expect(submission.annotations.first?.bankCommentTitle == "units")
             let json = try String(contentsOf: url, encoding: .utf8)
             #expect(!json.contains("pdfData"))
+
+            // A report marked late says so in the next backup.
+            course.students.first?.submissions.first?.isLate = true
+            let later = try #require(try BackupService().backUp(course, documentURL: doc, now: start.addingTimeInterval(3600)))
+            #expect(try BackupService.load(later).students.first?.submissions.first?.isLate == true)
         }
     }
 

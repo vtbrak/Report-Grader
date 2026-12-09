@@ -55,6 +55,7 @@ public struct CourseState: Equatable, Sendable {
     struct SubmissionRecord: Equatable, Sendable {
         var d2lPrefix, originalFileName, statusRaw: String
         var round = 1
+        var isLate = false
         var submittedAt: Date?
         var reportID: UUID?
         var lab, student: UUID?
@@ -187,7 +188,8 @@ public struct CourseState: Equatable, Sendable {
     private mutating func add(_ submission: Submission, reports: ReportVault?) {
         submissions[submission.uid] = SubmissionRecord(
             d2lPrefix: submission.d2lPrefix, originalFileName: submission.originalFileName,
-            statusRaw: submission.statusRaw, round: submission.round, submittedAt: submission.submittedAt,
+            statusRaw: submission.statusRaw, round: submission.round, isLate: submission.isLate,
+            submittedAt: submission.submittedAt,
             reportID: submission.reportID, lab: submission.lab?.uid, student: submission.student?.uid)
         if let reports, let id = submission.reportID, reports.data[id] == nil {
             reports.data[id] = submission.pdfData
@@ -425,6 +427,7 @@ public struct CourseState: Equatable, Sendable {
             set(submission, \.originalFileName, record.originalFileName)
             set(submission, \.statusRaw, record.statusRaw)
             set(submission, \.round, record.round)
+            set(submission, \.isLate, record.isLate)
             set(submission, \.submittedAt, record.submittedAt)
             if submission.reportID != record.reportID {
                 if let id = record.reportID {

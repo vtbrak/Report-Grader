@@ -104,9 +104,17 @@ public enum StudentWorkbook {
 
         var edited = SheetXML(sheetXML)
         edited.fill(fills, templateFormulas: formulas)
+        if let row = finalGradeRow(in: templateSheet), let formula = formulas[row] {
+            edited.setFinalGrade(row: row, templateFormula: formula, latePenalty: submission.latePenalty)
+        }
         package.setText(sheetPath, edited.xml)
         package.recalculateOnOpen()
         return (package.data(), Result(tabName: tab, addedTab: addedTab, unmatchedItems: unmatched))
+    }
+
+    /// The "Final Paper Grade" row at the top of a rubric tab.
+    static func finalGradeRow(in sheet: XLSXWorkbook.Sheet) -> Int? {
+        sheet.rowNumbers.first { Text.key(sheet.value(row: $0, column: 1) ?? "") == "final paper grade" }
     }
 
     /// Matches the lab's rubric to the tab's rows by section and wording.
@@ -322,6 +330,31 @@ struct SheetXML {
             written.insert(reference)
         }
         clearCachedResults(except: written)
+    }
+
+    /// Puts the template's "Final Paper Grade" formula back, taking off the
+    /// late penalty when there is one, with a "Late" note beside it. A
+    /// student no longer marked late gets the plain formula and no note.
+    mutating func setFinalGrade(row: Int, templateFormula: String, latePenalty: Double) {
+        var formula = templateFormula
+        var note = ""
+        if latePenalty > 0 {
+            let points = ExportNames.number(latePenalty)
+            if let match = templateFormula.firstMatch(of: /^IF\((SUM\([^()]*\))&gt;0,\s*(SUM\([^()]*\)),/) {
+                formula = "IF(\(match.1)&gt;0, MAX(0,\(match.2)-\(points)),"
+                    + templateFormula[match.range.upperBound...]
+                note = "Late: −\(points) points"
+            } else {
+                note = "Late: −\(points) points (not taken off the total)"
+            }
+        }
+        let reference = Self.reference(column: 6, row: row)
+        setCell(row: row, column: 6, xml: "<c r=\"\(reference)\"\(styleAttribute(row: row, column: 6))><f>\(formula)</f></c>")
+        let noteReference = Self.reference(column: 7, row: row)
+        let noteStyle = styleAttribute(row: row, column: 7)
+        setCell(row: row, column: 7, xml: note.isEmpty
+                ? "<c r=\"\(noteReference)\"\(noteStyle)/>"
+                : "<c r=\"\(noteReference)\"\(noteStyle) t=\"inlineStr\"><is><t>\(note)</t></is></c>")
     }
 
     /// ` s="12"` from the cell now there, or "".

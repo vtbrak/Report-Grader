@@ -52,6 +52,9 @@ public enum Scoring {
     }
 
     /// Formats points without a trailing ".0": 4, 0.5, 2.25.
+    /// Points taken off the total of a report marked late.
+    public static let latePenalty: Double = 5
+
     public static func format(_ points: Double) -> String {
         points.formatted(.number.precision(.fractionLength(0...2)))
     }
@@ -98,6 +101,12 @@ extension Submission {
         }
         return total == 0 ? 0 : Double(scored) / Double(total)
     }
+
+    /// Points taken off for being late: `Scoring.latePenalty`, or 0.
+    public var latePenalty: Double { isLate ? Scoring.latePenalty : 0 }
+
+    /// The grade: the rubric total less any late penalty, never below 0.
+    public var total: Double { max(0, summary.earned - latePenalty) }
 
     /// Each scored item's points, read once, so totals don't search the
     /// scores again for every item.

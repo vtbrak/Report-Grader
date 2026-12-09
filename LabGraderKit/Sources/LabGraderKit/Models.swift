@@ -325,6 +325,8 @@ public final class Submission {
     public var statusRaw: String
     /// 1 for the first submission, 2 for a resubmission.
     public var round: Int = 1
+    /// Handed in late: the total loses `Scoring.latePenalty` points.
+    public var isLate: Bool = false
 
     @Relationship(deleteRule: .cascade, inverse: \ItemScore.submission)
     public var scores: [ItemScore] = []

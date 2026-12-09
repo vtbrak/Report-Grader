@@ -199,8 +199,11 @@ struct CourseEditor: View {
             .map { $0 ?? "-" }.joined(separator: " ")
     }
 
+    /// The course's name and term from Course Settings, under the file
+    /// name. A course that hasn't been named shows nothing there.
     private var subtitle: String {
-        [course.name, course.term].filter { !$0.isEmpty }.joined(separator: " · ")
+        let name = course.name == CourseFactory.placeholderName ? "" : course.name
+        return [name, course.term].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     @ViewBuilder

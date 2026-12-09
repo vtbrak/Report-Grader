@@ -169,8 +169,9 @@ struct RubricScoringList: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             ScoringHeader(lab: lab, student: student, submission: shown, isPreview: submission == nil && shown != nil,
+                          isLate: submission?.isLate ?? false,
                           editRubric: editRubric,
-                          setDone: setDone)
+                          setDone: setDone, setLate: setLate)
         }
     }
 
@@ -351,6 +352,12 @@ struct RubricScoringList: View {
         history.perform("Clear Scores", scope: reportScope) { scoringSubmission().clearScores(in: section) }
     }
 
+    private func setLate(_ late: Bool) {
+        history.perform(late ? "Mark as Late" : "Mark as Not Late", scope: reportScope) {
+            scoringSubmission().isLate = late
+        }
+    }
+
     private func setDone(_ done: Bool) {
         guard shown != nil else { return }
         history.perform(done ? "Mark as Done" : "Mark as Not Done", scope: reportScope) { scoringSubmission().setDone(done) }
@@ -478,8 +485,11 @@ struct ScoringHeader: View {
     var submission: Submission?
     /// The first round's scores, shown for a resubmission not started yet.
     var isPreview = false
+    /// Whether this round's report is marked late.
+    var isLate = false
     var editRubric: () -> Void
     var setDone: (Bool) -> Void
+    var setLate: (Bool) -> Void
     @Environment(\.dataRevision) private var dataRevision
 
     var body: some View {
@@ -497,14 +507,31 @@ struct ScoringHeader: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("\(summary.map { Scoring.format($0.earned) } ?? "0")/\(Scoring.format(lab.maxPoints))")
+                let earned = summary?.earned ?? 0
+                let total = isLate ? max(0, earned - Scoring.latePenalty) : earned
+                Text("\(Scoring.format(total))/\(Scoring.format(lab.maxPoints))")
                     .font(.title2.weight(.semibold))
                     .monospacedDigit()
+                    .foregroundStyle(isLate ? .red : .primary)
+                    .help(isLate ? "Rubric \(Scoring.format(earned)), less \(Scoring.format(Scoring.latePenalty)) for being late" : "")
                 Button("Edit Rubric", systemImage: "pencil", action: editRubric)
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .help("Edit this rubric (⌥⌘E)")
             }
+            HStack {
+                Toggle("Late (−\(Scoring.format(Scoring.latePenalty)) points)",
+                       isOn: Binding(get: { isLate }, set: setLate))
+                    .toggleStyle(.checkbox)
+                    .help("Takes \(Scoring.format(Scoring.latePenalty)) points off this report's total. The rubric scores as normal.")
+                if isLate {
+                    Text("Rubric \(Scoring.format(summary?.earned ?? 0)) − \(Scoring.format(Scoring.latePenalty))")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                Spacer()
+            }
+            .font(.callout)
             HStack {
                 if isPreview {
                     Text("Starts from the first round's scores")

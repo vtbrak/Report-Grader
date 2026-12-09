@@ -9,9 +9,12 @@ public enum CourseFactory {
         "Discussion", "Figures", "Citations",
     ]
 
+    /// The name a new course has until it's named in Course Settings.
+    public static let placeholderName = "Untitled Course"
+
     /// Sets up a new, empty course document.
     @discardableResult
-    public static func makeNewCourse(in context: ModelContext, name: String = "Untitled Course") -> Course {
+    public static func makeNewCourse(in context: ModelContext, name: String = placeholderName) -> Course {
         let course = Course(name: name)
         context.insert(course)
         for (index, sectionName) in defaultSectionNames.enumerated() {

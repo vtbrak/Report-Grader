@@ -119,8 +119,9 @@ struct StudentRow: View {
         case .done?: parts.append("Done")
         }
         if let submission, !submission.scores.isEmpty, let lab {
-            parts.append("\(Scoring.format(submission.summary.earned))/\(Scoring.format(lab.maxPoints))")
+            parts.append("\(Scoring.format(submission.total))/\(Scoring.format(lab.maxPoints))")
         }
+        if submission?.isLate == true { parts.append("Late") }
         return parts.joined(separator: " · ")
     }
 }
