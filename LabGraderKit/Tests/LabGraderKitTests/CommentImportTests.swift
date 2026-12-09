@@ -71,6 +71,29 @@ struct CommentImportTests {
         #expect(message.contains("“Lab 4”"))
     }
 
+    /// A course imported before the Results comments included Lab 2 gets
+    /// Lab 2 added to those 7 comments by importing the list again, with
+    /// no second copies.
+    @Test(.enabled(if: SampleFiles.exists(SampleFiles.commentList)))
+    func importingAgainAddsLab2ToTheResultsComments() throws {
+        let (container, course) = try makeCourse()
+        defer { withExtendedLifetime(container) {} }
+        let drafts = try CommentListReader.comments(fromCSV: CSV.read(SampleFiles.commentList))
+        let before = drafts.map { draft in
+            var old = draft
+            if draft.section == "Results" { old.labs = "Lab 3, IP" }
+            return old
+        }
+        CommentImporter.apply(before, to: course)
+        #expect(count(in: course, lab: "Lab 2") == 38)
+
+        let result = CommentImporter.apply(drafts, to: course)
+        #expect(result.updated == 7)
+        #expect(result.added == 0)
+        #expect(count(in: course, lab: "Lab 2") == 45)
+        #expect(course.comments.count == 45)
+    }
+
     @Test(.enabled(if: SampleFiles.exists(SampleFiles.commentList)))
     func importsTheRealCommentList() throws {
         let (container, course) = try makeCourse()
@@ -89,7 +112,7 @@ struct CommentImportTests {
         #expect(result.skipped == 1)
         #expect(result.sectionsAdded.isEmpty)    // every section already exists
         #expect(count(in: course, lab: "Lab 1") == 30)
-        #expect(count(in: course, lab: "Lab 2") == 38)
+        #expect(count(in: course, lab: "Lab 2") == 45)    // the Results comments include Lab 2 (2026-12-09)
         #expect(count(in: course, lab: "Lab 3") == 40)
         #expect(count(in: course, lab: "IP") == 40)
 
