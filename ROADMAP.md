@@ -803,6 +803,10 @@ Checks:
   it; exporting again after unchecking puts the plain formula back. Each
   round of a lab is marked separately. Undo and backups keep it, and
   courses saved before this opened unchanged. 126 kit tests pass.
+- **Needs Improvement on 1-point items** (2026-12-10): scores are in steps
+  of 0.5, so on a 1-point item Needs Improvement is 0.5 and is scored as
+  soon as it's clicked (or 2 is pressed), with no points to type. Items
+  worth more still ask for the points.
 - **Under the file name**, the window showed "Untitled Course" because
   that's the course's name until one is typed in Course Settings ▸
   General. That placeholder is no longer shown; a named course still shows

@@ -51,10 +51,21 @@ public enum Scoring {
         }
     }
 
-    /// Formats points without a trailing ".0": 4, 0.5, 2.25.
     /// Points taken off the total of a report marked late.
     public static let latePenalty: Double = 5
 
+    /// The smallest step a rubric score moves in.
+    public static let pointStep: Double = 0.5
+
+    /// The Needs Improvement points for an item where only one step of 0.5
+    /// fits between 0 and the maximum, such as 0.5 on a 1-point item, so
+    /// there's nothing to type. Nil when the points have to be typed in.
+    public static func automaticNeedsImprovementPoints(maxPoints: Double) -> Double? {
+        let steps = Int(((maxPoints - 0.000_001) / pointStep).rounded(.down))
+        return steps == 1 ? pointStep : nil
+    }
+
+    /// Formats points without a trailing ".0": 4, 0.5, 2.25.
     public static func format(_ points: Double) -> String {
         points.formatted(.number.precision(.fractionLength(0...2)))
     }

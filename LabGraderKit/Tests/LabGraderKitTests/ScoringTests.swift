@@ -14,6 +14,17 @@ struct ScoringRuleTests {
         #expect(try Scoring.points(for: .proficient, maxPoints: 0.5) == 0.5)
     }
 
+    @Test func needsImprovementIsHalfAPointOnOnePointItems() throws {
+        #expect(Scoring.automaticNeedsImprovementPoints(maxPoints: 1) == 0.5)
+        // Anything bigger still has the points typed in.
+        for max in [1.5, 2, 3, 4, 10] {
+            #expect(Scoring.automaticNeedsImprovementPoints(maxPoints: max) == nil)
+        }
+        // No step of 0.5 fits under a half-point item.
+        #expect(Scoring.automaticNeedsImprovementPoints(maxPoints: 0.5) == nil)
+        #expect(try Scoring.points(for: .needsImprovement, maxPoints: 1, entered: 0.5) == 0.5)
+    }
+
     @Test(arguments: [0.5, 1, 2.5, 3.75])
     func needsImprovementUsesEnteredPoints(entered: Double) throws {
         #expect(try Scoring.points(for: .needsImprovement, maxPoints: 4, entered: entered) == entered)

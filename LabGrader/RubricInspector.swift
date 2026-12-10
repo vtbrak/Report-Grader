@@ -158,7 +158,9 @@ struct RubricScoringList: View {
                 default: .proficient
                 }
                 choose(level, for: item)
-                if level != .needsImprovement { selectNext(after: item, proxy: proxy) }
+                if level != .needsImprovement || Scoring.automaticNeedsImprovementPoints(maxPoints: item.maxPoints) != nil {
+                    selectNext(after: item, proxy: proxy)
+                }
                 return .handled
             }
             .onKeyPress(.space) {
@@ -294,6 +296,16 @@ struct RubricScoringList: View {
     private func choose(_ level: RubricLevel, for item: RubricItem) {
         selection = item.persistentModelID
         pointsError = nil
+        // On a 1-point item, Needs Improvement is 0.5: nothing to type.
+        if level == .needsImprovement, let points = Scoring.automaticNeedsImprovementPoints(maxPoints: item.maxPoints) {
+            editingPoints = nil
+            history.perform("Score", scope: reportScope) {
+                let submission = scoringSubmission()
+                _ = try? submission.setScore(.needsImprovement, for: item, entered: points)
+                submission.updateStatus()
+            }
+            return
+        }
         if level == .needsImprovement {
             let current = shown?.score(for: item)
             pointsText = current?.level == .needsImprovement ? Scoring.format(current!.points) : ""
@@ -471,7 +483,12 @@ struct RubricScoreRow: View {
     private func help(_ level: RubricLevel) -> String {
         switch level {
         case .unsatisfactory: "Unsatisfactory: 0 points"
-        case .needsImprovement: "Needs Improvement: type the points"
+        case .needsImprovement:
+            if let points = Scoring.automaticNeedsImprovementPoints(maxPoints: item.maxPoints) {
+                "Needs Improvement: \(Scoring.format(points)) points"
+            } else {
+                "Needs Improvement: type the points"
+            }
         case .proficient: "Proficient: all \(Scoring.format(item.maxPoints)) points"
         }
     }
