@@ -79,14 +79,14 @@ struct FeedbackPDFTests {
         #expect(firstReportPage.bounds(for: .mediaBox).width > 612)   // widened for the comment
         #expect(firstReportPage.string?.contains("question you tested") == true)
         #expect(document.page(at: 0)?.string?.contains("Gino Ocotpus") == true)
-        KeptExports.keep(result.data, as: "feedback-3a.pdf")
+        KeptExports.keep(result.data, as: "feedback-lab3.pdf")
     }
 
-    /// Redrawing Lab 3b loses its text, so the comments and rubric are
-    /// added to the student's own PDF instead.
-    @Test(.enabled(if: SampleFiles.exists(SampleFiles.practiceReport)))
+    /// Redrawing this Word PDF loses its text, so the comments and rubric
+    /// are added to the student's own PDF instead.
+    @Test(.enabled(if: SampleFiles.exists(SampleFiles.textLosingReport)))
     func reportThatLosesTextIsAddedToInstead() throws {
-        let data = try Data(contentsOf: SampleFiles.practiceReport)
+        let data = try Data(contentsOf: SampleFiles.textLosingReport)
         let original = try #require(PDFDocument(data: data))
         let result = FeedbackPDF.make(rubric: Self.sheet, report: data, layout: try layout(for: original))
         #expect(result.method == .originalPages)
@@ -106,7 +106,7 @@ struct FeedbackPDFTests {
             let page = try #require(document.page(at: index))
             #expect(page.thumbnail(of: CGSize(width: 60, height: 80), for: .mediaBox).size.width > 0)
         }
-        KeptExports.keep(result.data, as: "feedback-3b.pdf")
+        KeptExports.keep(result.data, as: "feedback-word.pdf")
     }
 
     @Test(.enabled(if: SampleFiles.exists(SampleFiles.practiceReport)))

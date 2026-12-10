@@ -869,6 +869,42 @@ Checks:
     anonymized download: the preview found each file, the hand changes
     worked, 8 rubric items were scored, and the class list menus and
     Course Settings checkboxes worked with Undo.
+- **Sample Course** (2026-12-10): an invented BIO 211 section in
+  `Testing/Sample Course`, for trying the app and for its tests.
+  - *Contents:* the 7 practice students (Group A: Steve, Carol, Bob;
+    Group B: Gino, Sarah, Angela, Doug, with lab partners); a D2L grade
+    export; copies of the rubric workbook and both comment lists; and D2L
+    downloads for Lab 1, the Lab 2 draft, the Lab 2 resubmission, and
+    Lab 3, one per lab group, each as D2L's zip and as the unzipped folder.
+  - *Reports:* PDFs in 12 pt Georgia, double spaced, 1-inch margins, with
+    Excel-style charts pasted in as pictures. They follow the layout of
+    real Lab 2 and Lab 3 reports but every word, number, and reference is
+    made up.
+  - *Mistakes and edge cases:* planted to match the comment lists
+    (Methods as a list of steps, p-value explanations, graph titles as
+    figure titles, no error bars, wrong font, missing citations or AI
+    statement). The downloads include a draft uploaded with a final, a
+    data file and a tracker sent as PDFs, missing files, a Word-only
+    report, late work, and students who didn't resubmit. The folder's
+    README lists them as an answer key, with steps for new users.
+  - *Data:* each lab group has its own seeded data. Statistics in the
+    reports are computed from it (ANOVA, t-tests, Michaelis-Menten and
+    Lineweaver-Burk fits), and the Excel files have the formulas.
+  - *Remaking it:* `python3 -I Tools/SampleCourse/make_sample_course.py`
+    makes the same files every time.
+  - *Tests now use it* instead of real student files. The one file kept
+    from a real report is a single page that reuses only a Word PDF's
+    fonts, with invented text. It loses its text when redrawn, which tests
+    adding comments to a student's own pages. 140 kit tests pass.
+- **Resubmissions keep the draft's data file and tracker** (2026-12-10):
+  a resubmission download often has only the revised report. A data file
+  or tracker marked handed in on the first submission (as Excel or as a
+  PDF) now counts for the resubmission too. The import preview shows
+  "With draft", and its menu has "Handed In with the First Submission" so
+  it can be changed. A file in the resubmission download still wins.
+  Pairing a row with another student updates the marks to that student's
+  draft. Tried in the app with the Sample Course's Lab 2 Group B: Angela's
+  and Doug's resubmissions no longer show missing files.
 
 ## For the next update
 

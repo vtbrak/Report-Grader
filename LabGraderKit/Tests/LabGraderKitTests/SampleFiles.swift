@@ -1,27 +1,41 @@
 import Foundation
 
-/// The instructor's real sample files in the project folder. Tests read
-/// them in place and never change them. Tests that need them are skipped
-/// when a file isn't there.
+/// The Sample Course: an invented BIO 211 section in "Testing/Sample Course",
+/// made by Tools/SampleCourse/make_sample_course.py. It has no real student
+/// work, so tests can check names and text. Tests read the files in place and
+/// never change them, and are skipped when a file isn't there.
 enum SampleFiles {
     static let projectFolder = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent()
+    static let sampleCourse = projectFolder.appending(path: "Testing/Sample Course")
+    static let downloads = sampleCourse.appending(path: "D2L Downloads")
 
-    static let rubricWorkbook = projectFolder.appending(path: "211 - Rubrics 202630.xlsx")
-    static let commentList = projectFolder.appending(path: "211 - Hill QuickMarks.csv")
-    /// A practice report: 4 pages, US Letter, typed text.
-    static let practiceReport = projectFolder.appending(path: "Lab 3b.pdf")
-    /// Another practice report (19 pages). Unlike Lab 3b, its text stays
-    /// readable when PDFKit redraws or saves it.
-    static let practiceReportA = projectFolder.appending(path: "Lab 3a.pdf")
+    /// The instructor's rubric workbook and comment list (copies).
+    static let rubricWorkbook = sampleCourse.appending(path: "Rubrics and Comments/211 - Rubrics 202630.xlsx")
+    static let commentList = sampleCourse.appending(path: "Rubrics and Comments/211 - Hill QuickMarks.csv")
 
-    /// The gradebook export, with the anonymized roster (7 students).
-    static let gradebook = projectFolder.appending(path: "Fall 2026 BIO211L-51 Cell Biology Lab_GradesExport_2026-12-02-21-20.csv")
-    /// A real D2L download. It has real student names, so tests check
-    /// counts and prefixes only, never names.
-    static let d2lFolder = projectFolder.appending(path: "A SDH - Lab 3 Report Final Download Dec 2, 2026 717 PM")
-    static let d2lZip = projectFolder.appending(path: "A SDH - Lab 3 Report Final Download Dec 2, 2026 717 PM.zip")
+    /// The gradebook export: 7 students, Group A (3) and Group B (4).
+    static let gradebook = sampleCourse.appending(
+        path: "Gradebook/Sample BIO211L-00 Cell Biology Lab_GradesExport_2026-12-10-12-00.csv")
+
+    /// Steve Spider's Lab 2 draft: 8 pages, 12 pt Georgia, double spaced,
+    /// 1-inch margins, figures pasted in as pictures.
+    static let practiceReport = downloads.appending(
+        path: "Lab 2 Draft/Photosynthesis - Lab 2 Report - Group A Download Sep 29, 2026 902 AM/"
+            + "3304417-4017944 - Steve Spider - Sep 28, 2026 914 PM - Lab 2 Photosynthesis Report - Spider.pdf")
+    /// Steve Spider's Lab 3 report: 9 pages, with two-panel figures.
+    static let practiceReportA = downloads.appending(
+        path: "Lab 3/SDH - Lab 3 Report - Group A Download Nov 19, 2026 830 AM/"
+            + "3304417-4017958 - Steve Spider - Nov 16, 2026 847 PM - Spider Lab 3 SDH Final.pdf")
+    /// One page in a Word PDF's fonts whose text is lost when PDFKit redraws
+    /// it, the way some students' Word PDFs are.
+    static let textLosingReport = sampleCourse.appending(path: "For Tests/Word PDF that loses text when redrawn.pdf")
+
+    /// Lab 3, Group B: Gino uploaded a draft with his final, and Doug's
+    /// research tracker is a PDF.
+    static let d2lFolder = downloads.appending(path: "Lab 3/SDH - Lab 3 Report - Group B Download Nov 19, 2026 830 AM")
+    static let d2lZip = downloads.appending(path: "Lab 3/SDH - Lab 3 Report - Group B Download Nov 19, 2026 830 AM.zip")
 
     static func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 }

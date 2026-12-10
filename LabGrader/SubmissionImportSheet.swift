@@ -189,6 +189,9 @@ struct SubmissionImportSheet: View {
                         }
                     }
                     Divider()
+                    if row.draftHandIns[kind] != nil {
+                        Text("Handed In with the First Submission").tag(SubmissionImportPlan.HandInChoice.withDraft)
+                    }
                     Text("Handed In Some Other Way").tag(SubmissionImportPlan.HandInChoice.elsewhere)
                 }
                 .pickerStyle(.inline)
@@ -196,6 +199,7 @@ struct SubmissionImportSheet: View {
                 switch choice {
                 case .missing: Label("Missing", systemImage: "minus.circle")
                 case .elsewhere: Label("Handed in", systemImage: "checkmark.circle")
+                case .withDraft: Label("With draft", systemImage: "checkmark.circle")
                 case .file: Label(handIn == .handedInAsPDF ? "PDF" : "Excel", systemImage: "checkmark.circle.fill")
                 }
             }
@@ -216,6 +220,8 @@ struct SubmissionImportSheet: View {
             "No \(kind.title.lowercased()) found. If one of the files is it, choose it here."
         case .elsewhere:
             "Marked as handed in, though it isn't in this download."
+        case .withDraft:
+            "Not in this download, but handed in with the first submission\(row.handIn(kind) == .handedInAsPDF ? " (as a PDF)" : ""), so it still counts."
         case .file(let name):
             "\(row.submission.files.first { $0.fileName == name }?.parts.originalName ?? name)\n\nChecked off and not kept. Choose another file or Not Handed In if this is wrong."
         }

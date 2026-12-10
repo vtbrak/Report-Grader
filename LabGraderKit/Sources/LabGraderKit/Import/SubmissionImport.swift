@@ -25,6 +25,9 @@ public struct SubmissionImportPlan {
         case file(String)
         /// Handed in, though not in this download.
         case elsewhere
+        /// A resubmission without it: the one handed in with the first
+        /// submission still counts.
+        case withDraft
     }
 
     public struct Row: Identifiable {
@@ -47,6 +50,9 @@ public struct SubmissionImportPlan {
         /// The data file and research tracker, for the files this lab
         /// expects. A lab that doesn't expect one has no entry for it.
         public var handIns: [ExtraFile: HandInChoice] = [:]
+        /// For a resubmission: the files the student's first submission
+        /// handed in, as marked there.
+        public var draftHandIns: [ExtraFile: HandIn] = [:]
 
         public var id: String { submission.prefix }
 
@@ -82,6 +88,7 @@ public struct SubmissionImportPlan {
             case nil: nil
             case .missing?: .missing
             case .elsewhere?: .handedIn
+            case .withDraft?: draftHandIns[file] ?? .handedIn
             case .file(let name)?:
                 (name as NSString).pathExtension.lowercased() == "pdf" ? .handedInAsPDF : .handedIn
             }
@@ -126,7 +133,27 @@ public struct SubmissionImportPlan {
             let existing = match?.submission(for: lab, round: round)
             row.existingReport = existing?.pdfData != nil
             row.existingComments = existing?.annotations.count ?? 0
+            Self.useDraftHandIns(of: match, in: &row, lab: lab, round: round)
             return row
+        }
+    }
+
+    /// A resubmission often has only the revised report. A data file or
+    /// tracker handed in with the first submission still counts, so one
+    /// missing from this download is marked as handed in with the draft.
+    static func useDraftHandIns(of student: Student?, in row: inout Row, lab: Lab, round: Int) {
+        row.draftHandIns = [:]
+        if round > 1, let draft = student?.submission(for: lab, round: 1) {
+            for kind in ExtraFile.allCases {
+                if let handIn = draft.handIn(kind), handIn.isHandedIn { row.draftHandIns[kind] = handIn }
+            }
+        }
+        for (kind, choice) in row.handIns {
+            if choice == .missing, row.draftHandIns[kind] != nil {
+                row.handIns[kind] = .withDraft
+            } else if choice == .withDraft, row.draftHandIns[kind] == nil {
+                row.handIns[kind] = .missing
+            }
         }
     }
 
@@ -179,6 +206,7 @@ public struct SubmissionImportPlan {
         rows[index].existingReport = existing?.pdfData != nil
         rows[index].existingComments = existing?.annotations.count ?? 0
         rows[index].replaceExisting = false
+        Self.useDraftHandIns(of: student(for: owner, in: course), in: &rows[index], lab: lab, round: round)
     }
 
     public func student(for owner: Owner, in course: Course) -> Student? {

@@ -57,26 +57,32 @@ struct ExtraFileDetectorTests {
     }
 
     @Test(.enabled(if: SampleFiles.exists(SampleFiles.practiceReportA)))
-    func aRealReportIsNeither() throws {
-        #expect(ExtraFileDetector.kind(fileName: "Lab 3a.pdf", data: try Data(contentsOf: SampleFiles.practiceReportA)) == nil)
-        #expect(ExtraFileDetector.kind(fileName: "Lab 3b.pdf", data: try Data(contentsOf: SampleFiles.practiceReport)) == nil)
+    func aReportIsNeither() throws {
+        #expect(ExtraFileDetector.kind(fileName: "Lab 3.pdf", data: try Data(contentsOf: SampleFiles.practiceReportA)) == nil)
+        #expect(ExtraFileDetector.kind(fileName: "Lab 2.pdf", data: try Data(contentsOf: SampleFiles.practiceReport)) == nil)
     }
 
-    /// The real download has 3 data files and 2 research trackers as Excel
-    /// files, and one data file sent as a PDF (a student's second PDF).
-    /// None of the reports is mistaken for either.
-    @Test(.enabled(if: SampleFiles.exists(SampleFiles.d2lZip)))
-    func realDownloadsFilesAreSorted() throws {
-        let submissions = try D2LDownload(url: SampleFiles.d2lZip).submissions
-        let kinds = submissions.flatMap(\.files).map { ExtraFileDetector.kind(fileName: $0.parts.originalName, data: $0.data) }
-        #expect(kinds.filter { $0 == .dataFile }.count == 4)
-        #expect(kinds.filter { $0 == .researchTracker }.count == 2)
-        #expect(kinds.filter { $0 == nil }.count == 6)
-        let pdfKinds = submissions.flatMap(\.pdfs).map { ExtraFileDetector.kind(fileName: $0.parts.originalName, data: $0.data) }
-        #expect(pdfKinds.filter { $0 == .dataFile }.count == 1)
-        // So the student with two PDFs no longer has a report to choose between.
-        let twoPDFs = try #require(submissions.first { $0.pdfs.count == 2 })
-        #expect(twoPDFs.pdfs.filter { ExtraFileDetector.kind(fileName: $0.parts.originalName, data: $0.data) == nil }.count == 1)
+    /// Every download in the Sample Course: each file is sorted the way the
+    /// generator made it (data files and trackers, as Excel or PDF), and no
+    /// report or Methods draft is taken for either.
+    @Test(.enabled(if: SampleFiles.exists(SampleFiles.downloads)))
+    func sampleDownloadsFilesAreSorted() throws {
+        let zips = try FileManager.default.subpathsOfDirectory(atPath: SampleFiles.downloads.path)
+            .filter { $0.hasSuffix(".zip") }.sorted()
+        #expect(zips.count == 8)
+        var counts: [String: Int] = [:]
+        for zip in zips {
+            for file in try D2LDownload(url: SampleFiles.downloads.appending(path: zip)).submissions.flatMap(\.files) {
+                let kind = ExtraFileDetector.kind(fileName: file.parts.originalName, data: file.data)
+                let name = file.parts.originalName.lowercased()
+                let expected: ExtraFile? = name.contains("tracker") ? .researchTracker
+                    : (name.contains("data") || name.hasSuffix(".xlsx")) && !name.contains("draft") ? .dataFile : nil
+                #expect(kind == expected, "\(zip): \(file.parts.originalName)")
+                counts[kind.map { "\($0)" + (file.isPDF ? " PDF" : "") } ?? "neither", default: 0] += 1
+            }
+        }
+        #expect(counts == ["dataFile": 21, "dataFile PDF": 1, "researchTracker": 12, "researchTracker PDF": 1,
+                           "neither": 32])
     }
 }
 
@@ -191,6 +197,59 @@ struct HandedInImportTests {
         #expect(existing.score(for: dataItem)?.level == .unsatisfactory)
         #expect(existing.score(for: trackerItem)?.level == .unsatisfactory)
         #expect(existing.handIn(.dataFile) == .handedInAsPDF)
+    }
+
+    /// A resubmission often has only the revised report. Files handed in
+    /// with the first submission still count, as they were marked there.
+    @Test func resubmissionKeepsTheDraftsFiles() throws {
+        let container = try CourseStore.inMemoryContainer()
+        let context = container.mainContext
+        let (course, lab, _, _) = Self.course(context)
+        lab.hasResubmission = true
+        SubmissionImportPlan(download: Self.download(), course: course, lab: lab)
+            .apply(to: lab, course: course, group: nil, context: context)
+
+        let resubmit = D2LDownload(name: "Lab 3 Resubmit Download Dec 9, 2026 800 AM", entries: [
+            // Only the report: Gino's data file and tracker were Excel files, Sarah's data file a PDF.
+            (d2lName("100-8", "Gino Ocotpus", "Lab 3 revised.pdf"), makePDF("Gino's revised report.")),
+            (d2lName("200-8", "Sarah Snake", "final v2.pdf"), makePDF("Sarah's revised report.")),
+            // Carol had neither, and now sends the data file.
+            (d2lName("300-8", "Carol Cake", "Lab 3 v2.pdf"), makePDF("Carol's revised report.")),
+            (d2lName("300-8", "Carol Cake", "data.xlsx"), makeWorkbook(dataRows)),
+        ])
+        var plan = SubmissionImportPlan(download: resubmit, course: course, lab: lab, round: 2)
+        func row(_ name: String) throws -> SubmissionImportPlan.Row {
+            try #require(plan.rows.first { $0.submission.studentName == name })
+        }
+        #expect(try row("Gino Ocotpus").handIns == [.dataFile: .withDraft, .researchTracker: .withDraft])
+        #expect(try row("Gino Ocotpus").handIn(.dataFile) == .handedIn)
+        #expect(try row("Sarah Snake").handIns == [.dataFile: .withDraft, .researchTracker: .missing])
+        #expect(try row("Sarah Snake").handIn(.dataFile) == .handedInAsPDF)
+        #expect(try row("Carol Cake").handIn(.dataFile) == .handedIn && row("Carol Cake").handIn(.researchTracker) == .missing)
+
+        // Paired with someone who had neither, the draft's marks go.
+        let carol = try #require(course.students.first { $0.firstName == "Carol" })
+        let ginoRow = try row("Gino Ocotpus").id
+        plan.setOwner(.student(carol.persistentModelID), ofRow: ginoRow, course: course, lab: lab)
+        #expect(plan.rows.first { $0.id == ginoRow }?.handIns == [.dataFile: .missing, .researchTracker: .missing])
+        let gino = try #require(course.students.first { $0.firstName == "Gino" })
+        plan.setOwner(.student(gino.persistentModelID), ofRow: ginoRow, course: course, lab: lab)
+
+        let result = plan.apply(to: lab, course: course, group: nil, context: context)
+        #expect(result.missing == [.researchTracker: 2])
+        let ginos = try #require(gino.submission(for: lab, round: 2))
+        #expect(ginos.handIn(.dataFile) == .handedIn && ginos.handIn(.researchTracker) == .handedIn)
+        let sarahs = try #require(course.students.first { $0.firstName == "Sarah" }?.submission(for: lab, round: 2))
+        #expect(sarahs.handIn(.dataFile) == .handedInAsPDF && sarahs.handIn(.researchTracker) == .missing)
+    }
+
+    /// A first submission has no draft to fall back on.
+    @Test func firstSubmissionHasNoDraftMarks() throws {
+        let container = try CourseStore.inMemoryContainer()
+        let context = container.mainContext
+        let (course, lab, _, _) = Self.course(context)
+        let plan = SubmissionImportPlan(download: Self.download(), course: course, lab: lab)
+        #expect(plan.rows.allSatisfy { $0.draftHandIns.isEmpty && !$0.handIns.values.contains(.withDraft) })
     }
 
     @Test func onlyTheFilesALabExpects() throws {

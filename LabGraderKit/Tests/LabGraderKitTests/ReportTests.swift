@@ -15,36 +15,36 @@ struct ReportTextTests {
     func sentenceUnderPointerRunsAcrossLines() throws {
         let page = try firstPage()
         // A word in the first line under "Introduction".
-        let range = try #require(ReportText.sentence(on: page, at: CGPoint(x: 200, y: 625)))
+        let range = try #require(ReportText.sentence(on: page, at: CGPoint(x: 200, y: 596)))
         let text = (page.string! as NSString).substring(with: range)
-        #expect(text.hasPrefix("In this experiment, the change response"))
-        #expect(text.hasSuffix("in the mitochondria."))
+        #expect(text.hasPrefix("Photosynthesis supplies nearly all"))
+        #expect(text.hasSuffix("(Nakamura & Ellis, 2021)."))
         #expect(!text.contains("Introduction"))
 
         let highlight = try #require(ReportText.highlight(on: page, range: range))
-        #expect(highlight.rects.count == 2)
-        #expect(highlight.quoted.contains("enzyme kinetics"))   // the line break became a space
+        #expect(highlight.rects.count == 3)
+        #expect(highlight.quoted.contains("food webs on Earth"))   // the line break became a space
     }
 
-    /// Lab 3a's first page has a large title that runs wider than the body
-    /// text; it mustn't make every body line look like a paragraph's end.
+    /// The Lab 3 report's first page has a two-line centered title; it
+    /// mustn't make body lines look like a paragraph's end.
     @Test(.enabled(if: SampleFiles.exists(SampleFiles.practiceReportA)))
-    func sentenceUnderWideTitleRunsAcrossLines() throws {
+    func sentenceUnderTitleRunsAcrossLines() throws {
         let document = try #require(PDFDocument(url: SampleFiles.practiceReportA))
         let page = try #require(document.page(at: 0))
         let text = try #require(page.string as NSString?)
-        let word = text.range(of: "this process for eukaryotes")
+        let word = text.range(of: "holds a unique place")
         #expect(word.location != NSNotFound)
         let range = try #require(ReportText.sentence(on: page, containing: word.location + 5))
         let sentence = text.substring(with: range).replacingOccurrences(of: "\n", with: " ")
-        #expect(sentence.hasPrefix("Mitochondria represent an important piece"))
-        #expect(sentence.hasSuffix("tissue damage."))
+        #expect(sentence.hasPrefix("Succinate dehydrogenase (SDH), also called complex II"))
+        #expect(sentence.hasSuffix("(Okonkwo & Price, 2017)."))
     }
 
     @Test(.enabled(if: SampleFiles.exists(SampleFiles.practiceReport)))
     func headingIsItsOwnSentence() throws {
         let page = try firstPage()
-        let range = try #require(ReportText.sentence(on: page, at: CGPoint(x: 100, y: 647)))
+        let range = try #require(ReportText.sentence(on: page, at: CGPoint(x: 100, y: 625)))
         #expect((page.string! as NSString).substring(with: range) == "Introduction")
     }
 
@@ -59,7 +59,7 @@ struct ReportTextTests {
         let document = try #require(PDFDocument(url: SampleFiles.practiceReport))
         #expect(ReportText.hasText(document))
         let pages = ReportPages(document: document)
-        #expect(pages.bounds.count == 4)
+        #expect(pages.bounds.count == 8)
         #expect(abs(pages.textColumn.lowerBound - 72) < 2)
         #expect(pages.textColumn.upperBound > 520 && pages.textColumn.upperBound < 545)
     }
@@ -207,14 +207,14 @@ struct HighlightHandleTests {
         let document = try #require(PDFDocument(url: SampleFiles.practiceReportA))
         let page = try #require(document.page(at: 0))
         let text = try #require(page.string as NSString?)
-        let phrase = text.range(of: "the electron transport chain")
+        let phrase = text.range(of: "the citric acid cycle")
         #expect(phrase.location != NSNotFound)
-        // From partway into "electron" to partway into "transport".
-        let partial = NSRange(location: phrase.location + 7, length: 12)
+        // From partway into "citric" to partway into "acid".
+        let partial = NSRange(location: phrase.location + 6, length: 7)
         let snapped = ReportText.wholeWords(partial, on: page)
-        #expect(text.substring(with: snapped) == "electron transport")
+        #expect(text.substring(with: snapped) == "citric acid")
         // Whole words are left alone.
-        let whole = text.range(of: "electron")
+        let whole = text.range(of: "citric")
         #expect(ReportText.wholeWords(whole, on: page) == whole)
     }
 }

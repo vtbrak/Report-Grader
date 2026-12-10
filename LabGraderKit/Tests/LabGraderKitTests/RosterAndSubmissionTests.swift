@@ -64,7 +64,7 @@ struct RosterImportTests {
         let drafts = try RosterReader.students(fromCSV: CSV.read(SampleFiles.gradebook))
         #expect(drafts.count == 7)
         #expect(drafts[0] == RosterDraft(row: 2, orgDefinedID: "#0000001", lastName: "Ocotpus", firstName: "Gino", group: "Group B"))
-        #expect(drafts.filter { $0.group == "Group A" }.count == 2)
+        #expect(drafts.filter { $0.group == "Group A" }.count == 3)
     }
 
     @Test func needsNameColumns() {
@@ -90,7 +90,7 @@ struct RosterImportTests {
         #expect(result == RosterPlan.Result(added: 6, updated: 1, unchanged: 0))
         #expect(course.students.count == 7)
         let updated = try #require(course.students.first { $0.lastName == "Bobcat" })
-        #expect(updated.firstName == "Bob" && updated.orgDefinedID == "#0000006" && updated.group == "Group B")
+        #expect(updated.firstName == "Bob" && updated.orgDefinedID == "#0000006" && updated.group == "Group A")
 
         // Importing the same list again changes nothing.
         let again = RosterPlan(drafts: drafts, course: course)
@@ -136,22 +136,23 @@ struct D2LDownloadTests {
     }
 
     @Test(.enabled(if: SampleFiles.exists(SampleFiles.d2lFolder)))
-    func readsTheRealDownloadFolder() throws {
+    func readsTheSampleDownloadFolder() throws {
         let download = try D2LDownload(url: SampleFiles.d2lFolder)
-        #expect(download.assignmentName == "A SDH - Lab 3 Report Final")
-        #expect(download.submissions.count == 6)
+        #expect(download.assignmentName == "SDH - Lab 3 Report - Group B")
+        #expect(download.submissions.map(\.studentName).sorted() == ["Angela Anaconda", "Doug Dog", "Gino Ocotpus", "Sarah Snake"])
         #expect(download.otherFiles.isEmpty)   // index.html is D2L's own
+        // Gino's draft and final; Doug's report and his tracker as a PDF.
         let twoPDFs = download.submissions.filter { $0.pdfs.count == 2 }
-        #expect(twoPDFs.map(\.prefix) == ["4025569-4017958"])
-        #expect(download.submissions.allSatisfy { $0.prefix.hasSuffix("-4017958") && $0.submittedAt != nil })
+        #expect(twoPDFs.map(\.prefix).sorted() == ["3287730-4017959", "3340261-4017959"])
+        #expect(download.submissions.allSatisfy { $0.prefix.hasSuffix("-4017959") && $0.submittedAt != nil })
     }
 
     @Test(.enabled(if: SampleFiles.exists(SampleFiles.d2lZip)))
-    func readsTheRealDownloadZip() throws {
+    func readsTheSampleDownloadZip() throws {
         let download = try D2LDownload(url: SampleFiles.d2lZip)
-        #expect(download.submissions.count == 6)
-        #expect(download.submissions.flatMap(\.files).count == 12)
-        #expect(download.submissions.flatMap(\.files).filter { !$0.isPDF }.count == 5)   // spreadsheets
+        #expect(download.submissions.count == 4)
+        #expect(download.submissions.flatMap(\.files).count == 13)
+        #expect(download.submissions.flatMap(\.files).filter { !$0.isPDF }.count == 7)   // spreadsheets
     }
 }
 
