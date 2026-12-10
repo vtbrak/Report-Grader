@@ -67,6 +67,31 @@ public enum ExportNames {
         safe("\(lab.name)\(round > 1 ? " Resubmission" : "") - Feedback PDFs")
     }
 
+    /// Where a feedback PDF goes in a lab's feedback folder: in its lab
+    /// group's folder ("Group A") when `byGroup`, so each group's files can
+    /// be uploaded to that group's D2L assignment. Students without a group
+    /// stay in the main folder. A copy left from an earlier export in the
+    /// main folder or another group's folder is removed, so no student is
+    /// uploaded twice.
+    @MainActor
+    public static func feedbackURL(for submission: Submission, in folder: URL, byGroup: Bool) throws -> URL {
+        let files = FileManager.default
+        let name = feedbackFileName(for: submission)
+        let group = byGroup ? safe(submission.student?.group ?? "") : ""
+        let destination = group.isEmpty ? folder : folder.appending(path: group)
+        try files.createDirectory(at: destination, withIntermediateDirectories: true)
+
+        var others = [folder]
+        if let contents = try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey]) {
+            others += contents.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+        }
+        for other in others where other.standardizedFileURL != destination.standardizedFileURL {
+            let old = other.appending(path: name)
+            if files.fileExists(atPath: old.path) { try files.removeItem(at: old) }
+        }
+        return destination.appending(path: name)
+    }
+
     /// Numbers the way D2L and Excel read them: "52", "12.5", never "12,5".
     public static func number(_ value: Double) -> String {
         var text = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), value)
@@ -179,6 +204,24 @@ public enum GradebookExport {
     @MainActor
     public static func groups(in course: Course) -> [String] {
         Set(course.students.map(\.group).filter { !$0.isEmpty }).sorted()
+    }
+
+    /// Whether D2L has a separate assignment for each lab group in this lab
+    /// and round, as for Labs 1–3 ("SDH - Lab 3 Report - Group A"), rather
+    /// than one for everyone, as for the Independent Project. Goes by the
+    /// gradebook's columns: a column named for a group. A course without a
+    /// gradebook goes by the lab's name ("Lab 1", "Lab 2", …). Always false
+    /// when the students aren't in more than one group.
+    @MainActor
+    public static func hasGroupAssignments(for lab: Lab, round: Int, course: Course) -> Bool {
+        let groups = groups(in: course)
+        guard groups.count > 1 else { return false }
+        if gradeColumns(in: course.gradebookColumns).isEmpty {
+            return [lab.shortName, lab.name].contains { $0.contains(/(?i)\blab\s*\d/) }
+        }
+        return suggestedColumns(for: lab, round: round, course: course).contains { target, header in
+            !target.group.isEmpty && contains(header, word: target.group)
+        }
     }
 
     /// Keeps a gradebook export's grade columns in the course, for the

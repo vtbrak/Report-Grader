@@ -346,15 +346,20 @@ struct ExportSheet: View {
             if makePDFs, let exportFolder {
                 let pdfFolder = exportFolder.appending(path: ExportNames.feedbackFolderName(for: lab, round: exportRound))
                 try FileManager.default.createDirectory(at: pdfFolder, withIntermediateDirectories: true)
+                // A folder per lab group when each group has its own D2L assignment.
+                let byGroup = GradebookExport.hasGroupAssignments(for: lab, round: exportRound, course: course)
                 for (index, submission) in submissions.enumerated() {
                     progress = "Making feedback PDFs (\(index + 1) of \(submissions.count))…"
                     await Task.yield()
                     let pdf = submission.feedbackPDF(colorsBySection: colorsBySection)
-                    let url = pdfFolder.appending(path: ExportNames.feedbackFileName(for: submission))
+                    let url = try ExportNames.feedbackURL(for: submission, in: pdfFolder, byGroup: byGroup)
                     try pdf.data.write(to: url, options: .atomic)
                     if !pdf.textKept { summary.textNotSelectable.append(submission.student?.fullName ?? "A student") }
                 }
                 summary.feedbackFolder = pdfFolder
+                if byGroup {
+                    summary.feedbackGroups = Set(submissions.compactMap { $0.student?.group }.filter { !$0.isEmpty }).sorted()
+                }
                 summary.feedbackCount = submissions.count
             }
 
@@ -420,6 +425,8 @@ struct ExportSummary {
     var files: [URL] = []
     var feedbackCount = 0
     var feedbackFolder: URL?
+    /// The lab group folders inside it, such as ["Group A", "Group B"].
+    var feedbackGroups: [String] = []
     var gradebookCount = 0
     var workbookCount = 0
     var workbooksCreated = 0
@@ -433,7 +440,9 @@ struct ExportSummary {
     var message: String {
         var parts: [String] = []
         if feedbackCount > 0 {
-            parts.append("\(feedbackCount) feedback \(feedbackCount == 1 ? "PDF" : "PDFs") in the “\(feedbackFolder?.lastPathComponent ?? "")” folder.")
+            let groups = feedbackGroups.isEmpty ? ""
+                : ", in a folder for each lab group (\(ListFormatter.localizedString(byJoining: feedbackGroups)))"
+            parts.append("\(feedbackCount) feedback \(feedbackCount == 1 ? "PDF" : "PDFs") in the “\(feedbackFolder?.lastPathComponent ?? "")” folder\(groups).")
         }
         if let csv = files.first(where: { $0.pathExtension == "csv" }) {
             parts.append("Scores for \(gradebookCount) \(gradebookCount == 1 ? "student" : "students") in “\(csv.lastPathComponent)”.")

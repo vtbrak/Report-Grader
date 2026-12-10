@@ -905,6 +905,20 @@ Checks:
   Pairing a row with another student updates the marks to that student's
   draft. Tried in the app with the Sample Course's Lab 2 Group B: Angela's
   and Doug's resubmissions no longer show missing files.
+- **Feedback PDFs in a folder per lab group** (2026-12-10): D2L has a
+  separate assignment for each lab group in Labs 1–3 (such as
+  "SDH - Lab 3 Report - Group A"), so the export puts those labs' feedback PDFs in "Group A"
+  and "Group B" folders inside the lab's feedback folder, ready to upload
+  to each group's assignment. The Independent Project and the Intro
+  report have one assignment for everyone and stay in one folder.
+  - *How it decides:* a lab is split when the gradebook has a separate
+    column per group for it (and round, so the Lab 2 resubmission too).
+    A course without a gradebook goes by the lab's name ("Lab 1"–"Lab 3").
+    Nothing is split when the students aren't in more than one group.
+  - Students without a group stay in the main folder. A copy left by an
+    earlier export (in the main folder or another group's folder) is
+    removed, so no one is uploaded twice. The message after export names
+    the group folders.
 
 ## For the next update
 
