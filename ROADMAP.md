@@ -807,6 +807,9 @@ Checks:
   of 0.5, so on a 1-point item Needs Improvement is 0.5 and is scored as
   soon as it's clicked (or 2 is pressed), with no points to type. Items
   worth more still ask for the points.
+- **Darker lines between rubric items** (2026-12-10): the line under each
+  rubric item is a little darker (shade A of three tried), so items are
+  easier to tell apart.
 - **Under the file name**, the window showed "Untitled Course" because
   that's the course's name until one is typed in Course Settings ▸
   General. That placeholder is no longer shown; a named course still shows

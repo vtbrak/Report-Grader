@@ -144,6 +144,7 @@ struct RubricScoringList: View {
                                 .id(item.persistentModelID)
                                 .listRowBackground(rowBackground(for: item, score: scores[item.persistentModelID],
                                                                  isSelected: selection == item.persistentModelID))
+                                .listRowSeparatorTint(Color.primary.opacity(Self.itemLineOpacity))
                         }
                     } header: {
                         sectionHeader(section, scores: scores)
@@ -199,6 +200,10 @@ struct RubricScoringList: View {
             .padding(.vertical, 1)
         }
     }
+
+    /// How dark the line between rubric items is: a little darker than the
+    /// list's own line.
+    static let itemLineOpacity = 0.25
 
     /// Each scored item's score, as plain values.
     private func currentScores() -> [PersistentIdentifier: ScoreValue] {
