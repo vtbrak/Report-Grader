@@ -85,6 +85,37 @@ struct ResubmissionReviewTests {
         }
     }
 
+    /// A student who didn't resubmit keeps their first grade in the
+    /// resubmission round: same scores and late mark, no report, final.
+    @Test func studentWhoDidntResubmitKeepsTheirFirstGrade() throws {
+        try TestWorkspace.withFolder { folder in
+            let f = try Fixture(folder: folder)
+            defer { withExtendedLifetime(f.container) {} }
+            f.first.d2lPrefix = "3329054-4017944"
+            f.first.isLate = true
+            f.first.status = .done
+            // Gino resubmitted; his prefix gives Group B's resubmission number,
+            // and a Group A classmate gives Group A's.
+            let classmate = Student(firstName: "Carol", lastName: "Cake", group: "Group A")
+            classmate.course = f.course
+            f.course.students.append(classmate)
+            let theirs = classmate.makeSubmission(for: f.lab, round: 2, context: f.context)
+            theirs.d2lPrefix = "3311862-4017950"
+            theirs.setReport(makePDF("Carol's revision."), fileName: "rev.pdf")
+
+            #expect(f.lab.firstSubmissionsWithoutResubmission().map(\.persistentModelID) == [f.first.persistentModelID])
+            #expect(f.lab.resubmissionAssignmentNumber(group: "Group A") == "4017950")
+            let second = f.first.carryForwardToResubmission(context: f.context)
+            #expect(second.round == 2 && second.pdfData == nil)
+            #expect(second.summary.earned == f.first.summary.earned && second.total == f.first.total)
+            #expect(second.isLate && second.status == .done)
+            #expect(second.d2lPrefix == "3329054-4017950")
+            #expect(!second.needsReview(f.design))      // final, not for review
+            #expect(f.lab.firstSubmissionsWithoutResubmission().isEmpty)
+            #expect(ExportNames.feedbackFileName(for: second).hasPrefix("3329054-4017950 - Bob Bobcat - Lab 2 Resubmission"))
+        }
+    }
+
     @Test func listsAndDeletesSeveralReports() throws {
         try TestWorkspace.withFolder { folder in
             let f = try Fixture(folder: folder)

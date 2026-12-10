@@ -12,6 +12,7 @@ struct ExportSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
+    @Environment(\.courseHistory) private var history
     @AppStorage(AppSettingsKeys.colorsBySection) private var colorsBySection = true
 
     @State private var labID: PersistentIdentifier?
@@ -21,6 +22,9 @@ struct ExportSheet: View {
     @State private var makeCSV = true
     @State private var allLabsInCSV = false
     @State private var makeWorkbooks = true
+    /// In the resubmission round: students who didn't resubmit get their
+    /// first-round grade.
+    @State private var carryForward = true
     /// Columns picked by hand, by group, for the lab being exported.
     @State private var chosenColumns: [GradebookExport.Target: String] = [:]
     @State private var progress: String?
@@ -31,6 +35,9 @@ struct ExportSheet: View {
         self.onExported = onExported
         _labID = State(initialValue: (lab ?? course.orderedLabs.first)?.persistentModelID)
         _round = State(initialValue: round)
+        // The gradebook CSV is optional: off until the course has its
+        // gradebook's columns, which are kept once chosen.
+        _makeCSV = State(initialValue: !course.gradebookColumns.isEmpty)
     }
 
     private var lab: Lab? { course.labs.first { $0.persistentModelID == labID } }
@@ -48,6 +55,16 @@ struct ExportSheet: View {
     }
 
     private var chosen: [Submission] { onlyDone ? graded.filter { $0.status == .done } : graded }
+
+    /// First submissions of students who didn't resubmit, when exporting
+    /// the resubmission round, picked the same way (done, or graded).
+    private var notResubmitted: [Submission] {
+        guard exportRound == 2, let lab else { return [] }
+        let firsts = lab.firstSubmissionsWithoutResubmission()
+        return onlyDone ? firsts.filter { $0.status == .done } : firsts
+    }
+    private var carried: [Submission] { carryForward ? notResubmitted : [] }
+    private var exportCount: Int { chosen.count + carried.count }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -68,6 +85,12 @@ struct ExportSheet: View {
                     Picker("Students", selection: $onlyDone) {
                         Text("Reports marked done (\(graded.filter { $0.status == .done }.count))").tag(true)
                         Text("Every graded report (\(graded.count))").tag(false)
+                    }
+                    if exportRound == 2 && !notResubmitted.isEmpty {
+                        Toggle(isOn: $carryForward) {
+                            Text("Students who didn't resubmit (\(notResubmitted.count))")
+                            Text("They keep their first-round grade: the same rubric scores, with no report attached, in their feedback PDF, the gradebook's Resubmit column, and their workbook's resubmission tab.")
+                        }
                     }
                     let unfinished = chosen.filter { !$0.summary.isComplete }.count
                     if unfinished > 0 {
@@ -113,15 +136,15 @@ struct ExportSheet: View {
                         .lineLimit(2)
                 } else {
                     folderLine("Save the PDFs and CSV in", path: course.exportFolder) {
-                        chooseFolder(prompt: "Save Here", message: "Choose where to save the feedback PDFs and gradebook CSV.") {
-                            course.exportFolder = $0
+                        chooseFolder(prompt: "Save Here", message: "Choose where to save the feedback PDFs and gradebook CSV.") { path in
+                            history.perform("Choose Export Folder") { course.exportFolder = path }
                         }
                     }
                 }
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(chosen.count == 1 ? "Export 1 Student" : "Export \(chosen.count) Students") {
+                Button(exportCount == 1 ? "Export 1 Student" : "Export \(exportCount) Students") {
                     Task { await export() }
                 }
                 .buttonStyle(.borderedProminent)
@@ -138,7 +161,7 @@ struct ExportSheet: View {
     }
 
     private var canExport: Bool {
-        guard lab != nil, !chosen.isEmpty, makePDFs || makeCSV || makeWorkbooks else { return false }
+        guard lab != nil, exportCount > 0, makePDFs || makeCSV || makeWorkbooks else { return false }
         if makeCSV && columnsForExport.isEmpty { return false }
         if makeWorkbooks && course.rubricWorkbook == nil { return false }
         return true
@@ -150,7 +173,7 @@ struct ExportSheet: View {
     private var gradebookOptions: some View {
         if course.gradebookColumns.isEmpty {
             HStack {
-                Text("Lab Grader needs your gradebook's columns. Choose a grades export from D2L (the CSV your class list came from).")
+                Text("To make the CSV, choose a grades export from D2L once (the CSV your class list came from). The course keeps its columns for every export after.")
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("Choose…", action: chooseGradebook)
@@ -231,8 +254,9 @@ struct ExportSheet: View {
                 problem = "“\(url.lastPathComponent)” has no lab report grade columns. Choose a grades export from D2L."
                 return
             }
-            GradebookExport.remember(headers: headers, in: course)
+            history.perform("Choose Gradebook") { GradebookExport.remember(headers: headers, in: course) }
             problem = nil
+            makeCSV = true
             suggestColumns()
         } catch {
             problem = error.localizedDescription
@@ -244,8 +268,8 @@ struct ExportSheet: View {
     @ViewBuilder
     private var workbookOptions: some View {
         folderLine("Folder", path: course.studentWorkbookFolder) {
-            chooseFolder(prompt: "Use This Folder", message: "Choose the folder for your students' rubric workbooks. Lab Grader uses it for every export.") {
-                course.studentWorkbookFolder = $0
+            chooseFolder(prompt: "Use This Folder", message: "Choose the folder for your students' rubric workbooks. Lab Grader uses it for every export.") { path in
+                history.perform("Choose Workbook Folder") { course.studentWorkbookFolder = path }
             }
         }
         HStack {
@@ -272,8 +296,10 @@ struct ExportSheet: View {
                 problem = "“\(url.lastPathComponent)” has no rubric tabs."
                 return
             }
-            course.rubricWorkbook = data
-            course.rubricWorkbookName = url.lastPathComponent
+            history.perform("Choose Rubric Workbook") {
+                course.rubricWorkbook = data
+                course.rubricWorkbookName = url.lastPathComponent
+            }
             problem = nil
         } catch {
             problem = error.localizedDescription
@@ -324,22 +350,35 @@ struct ExportSheet: View {
     private func export() async {
         guard let lab else { return }
         problem = nil
-        let submissions = chosen
+        var submissions = chosen
         var summary = ExportSummary(labName: lab.name + (exportRound > 1 ? " (resubmission)" : ""))
 
         var exportFolder: URL?
         if makePDFs || makeCSV {
             exportFolder = folder(course.exportFolder, prompt: "Save Here",
-                                  message: "Choose where to save the feedback PDFs and gradebook CSV.") { course.exportFolder = $0 }
+                                  message: "Choose where to save the feedback PDFs and gradebook CSV.") { path in
+                history.perform("Choose Export Folder") { course.exportFolder = path }
+            }
             guard exportFolder != nil else { return }
         }
         var workbookFolder: URL?
         if makeWorkbooks {
             workbookFolder = folder(course.studentWorkbookFolder, prompt: "Use This Folder",
-                                    message: "Choose the folder for your students' rubric workbooks. Lab Grader uses it for every export.") {
-                course.studentWorkbookFolder = $0
+                                    message: "Choose the folder for your students' rubric workbooks. Lab Grader uses it for every export.") { path in
+                history.perform("Choose Workbook Folder") { course.studentWorkbookFolder = path }
             }
             guard workbookFolder != nil else { return }
+        }
+
+        // Students who didn't resubmit get a resubmission with their first
+        // grade, so it's kept and exported like the others.
+        let carrying = carried
+        if !carrying.isEmpty {
+            let made = history.perform("Give First-Round Grades") {
+                carrying.map { $0.carryForwardToResubmission(context: context) }
+            }
+            submissions += made
+            summary.carriedForward = made.count
         }
 
         do {
@@ -424,6 +463,8 @@ struct ExportSummary {
     var labName: String
     var files: [URL] = []
     var feedbackCount = 0
+    /// Students who didn't resubmit and were given their first grade.
+    var carriedForward = 0
     var feedbackFolder: URL?
     /// The lab group folders inside it, such as ["Group A", "Group B"].
     var feedbackGroups: [String] = []
@@ -439,6 +480,9 @@ struct ExportSummary {
 
     var message: String {
         var parts: [String] = []
+        if carriedForward > 0 {
+            parts.append("\(carriedForward) \(carriedForward == 1 ? "student who didn't resubmit keeps" : "students who didn't resubmit keep") their first-round grade.")
+        }
         if feedbackCount > 0 {
             let groups = feedbackGroups.isEmpty ? ""
                 : ", in a folder for each lab group (\(ListFormatter.localizedString(byJoining: feedbackGroups)))"

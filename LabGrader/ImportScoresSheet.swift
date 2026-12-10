@@ -127,7 +127,7 @@ struct ImportScoresSheet: View {
         panel.prompt = "Use This Folder"
         panel.message = "Choose the folder with your students' rubric workbooks."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        course.studentWorkbookFolder = url.path
+        history.perform("Choose Workbook Folder") { course.studentWorkbookFolder = url.path }
         load()
     }
 

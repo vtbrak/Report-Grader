@@ -51,3 +51,60 @@ extension Submission {
         updateStatus()
     }
 }
+
+// MARK: - Students who didn't resubmit
+
+extension Lab {
+    /// For the resubmission export: first submissions with scores whose
+    /// student has nothing in the resubmission round (no report, no
+    /// scores). In real life they keep their first grade.
+    @MainActor
+    public func firstSubmissionsWithoutResubmission() -> [Submission] {
+        guard hasResubmission else { return [] }
+        let order = (course?.orderedStudents ?? []).map(\.uid)
+        return submissions
+            .filter { first in
+                guard first.round == 1, !first.scores.isEmpty, let student = first.student else { return false }
+                guard let second = student.submission(for: self, round: 2) else { return true }
+                return second.pdfData == nil && second.scores.isEmpty
+            }
+            .sorted { (order.firstIndex(of: $0.student?.uid ?? UUID()) ?? .max) < (order.firstIndex(of: $1.student?.uid ?? UUID()) ?? .max) }
+    }
+
+    /// The D2L assignment number of a group's resubmission, from the
+    /// resubmissions already imported ("3304417-4017950" → "4017950"): the
+    /// most common one among the group's students, or nil if none.
+    @MainActor
+    public func resubmissionAssignmentNumber(group: String) -> String? {
+        let numbers = submissions
+            .filter { $0.round == 2 && $0.student?.group == group }
+            .compactMap { $0.d2lPrefix.split(separator: "-").count == 2 ? String($0.d2lPrefix.split(separator: "-")[1]) : nil }
+        let counts = Dictionary(numbers.map { ($0, 1) }, uniquingKeysWith: +)
+        return counts.max { $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key }?.key
+    }
+}
+
+extension Submission {
+    /// Gives a student who didn't resubmit their first grade in the
+    /// resubmission round: the same scores and late mark, no report, and
+    /// done if the first submission was. The scores are final, so they
+    /// aren't shown for review. The D2L prefix uses the student's D2L
+    /// number and the group's resubmission assignment, when known, so the
+    /// feedback PDF's name matches D2L's. Returns the resubmission.
+    @MainActor
+    @discardableResult
+    public func carryForwardToResubmission(context: ModelContext) -> Submission {
+        guard round == 1, let lab, let student else { return self }
+        let second = student.makeSubmission(for: lab, round: 2, context: context)
+        if second.scores.isEmpty { second.copyScores(from: self) }
+        for score in second.scores { score.fromFirstRound = false }
+        second.isLate = isLate
+        if second.d2lPrefix.isEmpty,
+           let user = d2lPrefix.split(separator: "-").first,
+           let assignment = lab.resubmissionAssignmentNumber(group: student.group) {
+            second.d2lPrefix = "\(user)-\(assignment)"
+        }
+        second.status = status == .done ? .done : .inProgress
+        return second
+    }
+}

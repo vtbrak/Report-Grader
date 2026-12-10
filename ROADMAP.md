@@ -949,6 +949,27 @@ Checks:
     open): 5 resubmissions each flagged the 14 of 42 items below the top
     score; deleting all 7 drafts left the resubmissions; importing from
     the workbooks restored all 7 totals exactly. 148 kit tests pass.
+- **Students who didn't resubmit keep their first grade** (2026-12-10):
+  exporting the resubmission round now has a switch, on by default,
+  "Students who didn't resubmit (N)". Those students get a resubmission
+  with their first-round scores and late mark and no report, so their
+  feedback PDF is just the rubric, the gradebook CSV puts their first
+  grade in the Resubmit column, and their workbook gets the resubmission
+  tab. It's marked done when the first was, and the scores aren't shown
+  for review. The PDF's name uses the student's D2L number and the
+  group's resubmission assignment number (from the resubmissions that
+  came in), so it matches D2L. Undo takes it back.
+- **The gradebook is remembered** (2026-12-10): choosing a gradebook
+  export, a folder, or the rubric workbook in Export for D2L (or a folder
+  in Import Scores) didn't mark the course as edited, so closing the
+  course lost it and the next export asked again. They're now saved like
+  any other change. The Gradebook CSV switch starts off until the course
+  has its gradebook's columns, so it never holds up an export.
+  - *Checked:* in a separate test copy of the app on the Sample Course's
+    Lab 2: the gradebook choice survived closing and reopening, and the
+    resubmission export gave Gino and Sarah (who didn't resubmit)
+    rubric-only PDFs, 41.5 in the Group B Resubmit column, and
+    resubmission tabs. 149 kit tests pass.
 
 ## For the next update
 
