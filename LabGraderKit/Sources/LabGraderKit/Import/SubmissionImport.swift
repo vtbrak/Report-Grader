@@ -17,6 +17,16 @@ public struct SubmissionImportPlan {
         case skip
     }
 
+    /// What a row records for the data file or the research tracker.
+    public enum HandInChoice: Hashable, Sendable {
+        case missing
+        /// This file (its D2L file name) is it. It's checked and then left
+        /// out of the course.
+        case file(String)
+        /// Handed in, though not in this download.
+        case elsewhere
+    }
+
     public struct Row: Identifiable {
         public var submission: D2LSubmission
         public var owner: Owner
@@ -34,12 +44,48 @@ public struct SubmissionImportPlan {
         public var existingComments: Int
         /// For a student who already has a report: use this one instead.
         public var replaceExisting: Bool
+        /// The data file and research tracker, for the files this lab
+        /// expects. A lab that doesn't expect one has no entry for it.
+        public var handIns: [ExtraFile: HandInChoice] = [:]
 
         public var id: String { submission.prefix }
 
         /// More than one PDF could be the report, so the choice should be
         /// checked.
-        public var hasReportChoice: Bool { submission.pdfs.count - pdfsWithoutText.count > 1 }
+        public var hasReportChoice: Bool { reportCandidates.count > 1 }
+
+        /// PDFs that could be graded: ones with text that aren't the data
+        /// file or the tracker.
+        public var reportCandidates: [D2LFile] {
+            submission.pdfs.filter { !pdfsWithoutText.contains($0.fileName) && !extraFileNames.contains($0.fileName) }
+        }
+
+        /// Files marked as the data file or the tracker.
+        public var extraFileNames: Set<String> {
+            Set(handIns.values.compactMap { if case .file(let name) = $0 { name } else { nil } })
+        }
+
+        /// Files kept with the student's other files: everything but the
+        /// report, the data file, and the tracker.
+        public var keptFiles: [D2LFile] {
+            submission.files.filter { $0.fileName != reportFile && !extraFileNames.contains($0.fileName) }
+        }
+
+        /// Files that could be marked as the data file or tracker.
+        public var extraFileOptions: [D2LFile] {
+            submission.files.filter { $0.fileName != reportFile }
+        }
+
+        /// What the mark records once imported.
+        public func handIn(_ file: ExtraFile) -> HandIn? {
+            switch handIns[file] {
+            case nil: nil
+            case .missing?: .missing
+            case .elsewhere?: .handedIn
+            case .file(let name)?:
+                (name as NSString).pathExtension.lowercased() == "pdf" ? .handedInAsPDF : .handedIn
+            }
+        }
         public var hasNoReport: Bool { reportFile == nil }
         /// Whether importing this row changes anything.
         public var willImport: Bool { owner != .skip && (!existingReport || replaceExisting) }
@@ -52,23 +98,58 @@ public struct SubmissionImportPlan {
     public init(download: D2LDownload, course: Course, lab: Lab, round: Int = 1) {
         self.round = round
         let students = course.students
+        let expected = ExtraFile.allCases.filter { lab.expects($0) }
         rows = download.submissions.map { submission in
             let match = Self.student(named: submission.studentName, in: students)
-            let candidates = submission.pdfs
-            let withoutText = Set(candidates.filter { !Self.hasText($0.data) }.map(\.fileName))
-            // With several PDFs, start with the biggest: usually the full
-            // report rather than a draft or a figure.
-            let report = candidates.filter { !withoutText.contains($0.fileName) }
-                .max { $0.data.count < $1.data.count }
+            let withoutText = Set(submission.pdfs.filter { !Self.hasText($0.data) }.map(\.fileName))
+
+            // The data file and tracker. An Excel file wins over a PDF of
+            // the same thing.
+            var handIns: [ExtraFile: HandInChoice] = [:]
+            for kind in expected { handIns[kind] = .missing }
+            let found = submission.files
+                .sorted { !$0.isPDF && $1.isPDF }
+                .compactMap { file in ExtraFileDetector.kind(fileName: file.parts.originalName, data: file.data).map { (file, $0) } }
+            for (file, kind) in found where handIns[kind] == .missing {
+                handIns[kind] = .file(file.fileName)
+            }
+
+            var row = Row(submission: submission,
+                          owner: match.map { .student($0.persistentModelID) } ?? .newStudent,
+                          matchedAutomatically: match != nil,
+                          reportFile: nil,
+                          pdfsWithoutText: withoutText,
+                          existingReport: false, existingComments: 0,
+                          replaceExisting: false,
+                          handIns: handIns)
+            row.reportFile = Self.biggest(row.reportCandidates)?.fileName
             let existing = match?.submission(for: lab, round: round)
-            return Row(submission: submission,
-                       owner: match.map { .student($0.persistentModelID) } ?? .newStudent,
-                       matchedAutomatically: match != nil,
-                       reportFile: report?.fileName,
-                       pdfsWithoutText: withoutText,
-                       existingReport: existing?.pdfData != nil,
-                       existingComments: existing?.annotations.count ?? 0,
-                       replaceExisting: false)
+            row.existingReport = existing?.pdfData != nil
+            row.existingComments = existing?.annotations.count ?? 0
+            return row
+        }
+    }
+
+    /// With several PDFs, start with the biggest: usually the full report
+    /// rather than a draft or a figure.
+    static func biggest(_ files: [D2LFile]) -> D2LFile? {
+        files.max { $0.data.count < $1.data.count }
+    }
+
+    /// Marks a row's data file or tracker by hand. A file can be only one of
+    /// them, and the report is picked again if it's taken or there wasn't
+    /// one.
+    public mutating func setHandIn(_ choice: HandInChoice, for file: ExtraFile, ofRow id: String) {
+        guard let index = rows.firstIndex(where: { $0.id == id }), rows[index].handIns[file] != nil else { return }
+        rows[index].handIns[file] = choice
+        if case .file(let name) = choice {
+            for other in ExtraFile.allCases where other != file && rows[index].handIns[other] == choice {
+                rows[index].handIns[other] = .missing
+            }
+            if rows[index].reportFile == name { rows[index].reportFile = nil }
+        }
+        if rows[index].reportFile == nil {
+            rows[index].reportFile = Self.biggest(rows[index].reportCandidates)?.fileName
         }
     }
 
@@ -123,6 +204,10 @@ public struct SubmissionImportPlan {
         public var withoutReport: [String] = []
         /// D2L names remembered for students paired by hand.
         public var namesRemembered = 0
+        /// Students with no data file or no tracker.
+        public var missing: [ExtraFile: Int] = [:]
+        /// Rubric items scored from the data file and tracker marks.
+        public var itemsScored = 0
     }
 
     /// Imports the rows into the lab. New students get the assignment's
@@ -177,11 +262,21 @@ public struct SubmissionImportPlan {
             let report = row.submission.files.first { $0.fileName == row.reportFile }
             submission.setReport(report?.data, fileName: report?.fileName ?? "")
             if report == nil { result.withoutReport.append(row.submission.studentName) }
-            for file in row.submission.files where file.fileName != row.reportFile {
+            for file in row.keptFiles {
                 let kept = SubmissionFile(fileName: file.parts.originalName, data: file.data)
                 context.insert(kept)
                 kept.submission = submission
                 submission.files.append(kept)
+            }
+
+            // The data file and tracker are only marked, and their rubric
+            // items scored if they aren't yet. Those scores don't count as
+            // starting to grade.
+            for kind in ExtraFile.allCases {
+                guard let handIn = row.handIn(kind) else { continue }
+                submission.setHandIn(handIn, for: kind)
+                if handIn == .missing { result.missing[kind, default: 0] += 1 }
+                if submission.scoreRubricItem(for: kind) { result.itemsScored += 1 }
             }
         }
         return result

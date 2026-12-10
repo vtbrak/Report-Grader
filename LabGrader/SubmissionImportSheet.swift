@@ -105,7 +105,7 @@ struct SubmissionImportSheet: View {
             .font(.callout)
             .padding()
         }
-        .frame(width: 1100, height: 620)
+        .frame(width: 1240, height: 620)
         .onChange(of: labID, initial: true) { makePlan() }
         .onChange(of: round) { makePlan() }
     }
@@ -147,9 +147,17 @@ struct SubmissionImportSheet: View {
             TableColumn("Report to Grade") { row in
                 reportCell(row)
             }
-            .width(min: 150, ideal: 200)
+            .width(min: 150, ideal: 190)
+            TableColumn("Data File") { row in
+                handInCell(row, .dataFile, lab: lab)
+            }
+            .width(min: 90, ideal: 120)
+            TableColumn("Research Tracker") { row in
+                handInCell(row, .researchTracker, lab: lab)
+            }
+            .width(min: 90, ideal: 120)
             TableColumn("Other Files") { row in
-                let others = row.submission.files.filter { $0.fileName != row.reportFile }
+                let others = row.keptFiles
                 Text(others.isEmpty ? "—" : others.map(\.parts.originalName).joined(separator: ", "))
                     .lineLimit(2)
                     .foregroundStyle(.secondary)
@@ -159,15 +167,63 @@ struct SubmissionImportSheet: View {
             TableColumn("Notes") { row in
                 notesCell(row, plan: plan)
             }
-            .width(min: 180, ideal: 240)
+            .width(min: 160, ideal: 210)
         }
         .tableStyle(.inset(alternatesRowBackgrounds: true))
         .padding(.horizontal)
     }
 
+    /// The data file or tracker: what the app found, as a menu to change it.
+    /// Files marked here are checked off and left out of the course.
+    @ViewBuilder
+    private func handInCell(_ row: SubmissionImportPlan.Row, _ kind: ExtraFile, lab: Lab) -> some View {
+        if let choice = row.handIns[kind] {
+            let handIn = row.handIn(kind) ?? .missing
+            Menu {
+                Picker(kind.title, selection: handInBinding(row, kind)) {
+                    Text("Not Handed In").tag(SubmissionImportPlan.HandInChoice.missing)
+                    if !row.extraFileOptions.isEmpty {
+                        Divider()
+                        ForEach(row.extraFileOptions) { file in
+                            Text(file.parts.originalName).tag(SubmissionImportPlan.HandInChoice.file(file.fileName))
+                        }
+                    }
+                    Divider()
+                    Text("Handed In Some Other Way").tag(SubmissionImportPlan.HandInChoice.elsewhere)
+                }
+                .pickerStyle(.inline)
+            } label: {
+                switch choice {
+                case .missing: Label("Missing", systemImage: "minus.circle")
+                case .elsewhere: Label("Handed in", systemImage: "checkmark.circle")
+                case .file: Label(handIn == .handedInAsPDF ? "PDF" : "Excel", systemImage: "checkmark.circle.fill")
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .foregroundStyle(handIn.isHandedIn ? Color.green : Color.orange)
+            .help(handInHelp(row, kind, choice: choice))
+        } else {
+            Text("—")
+                .foregroundStyle(.tertiary)
+                .help("\(lab.name) doesn't ask for a \(kind.title.lowercased()). Change this in Course Settings ▸ Labs.")
+        }
+    }
+
+    private func handInHelp(_ row: SubmissionImportPlan.Row, _ kind: ExtraFile, choice: SubmissionImportPlan.HandInChoice) -> String {
+        switch choice {
+        case .missing:
+            "No \(kind.title.lowercased()) found. If one of the files is it, choose it here."
+        case .elsewhere:
+            "Marked as handed in, though it isn't in this download."
+        case .file(let name):
+            "\(row.submission.files.first { $0.fileName == name }?.parts.originalName ?? name)\n\nChecked off and not kept. Choose another file or Not Handed In if this is wrong."
+        }
+    }
+
     @ViewBuilder
     private func reportCell(_ row: SubmissionImportPlan.Row) -> some View {
-        let usable = row.submission.pdfs.filter { !row.pdfsWithoutText.contains($0.fileName) }
+        let usable = row.reportCandidates
         if usable.count > 1 {
             Picker("Report", selection: reportBinding(row)) {
                 ForEach(usable) { file in
@@ -269,6 +325,14 @@ struct SubmissionImportSheet: View {
         }
     }
 
+    private func handInBinding(_ row: SubmissionImportPlan.Row, _ kind: ExtraFile) -> Binding<SubmissionImportPlan.HandInChoice> {
+        Binding {
+            plan?.rows.first { $0.id == row.id }?.handIns[kind] ?? .missing
+        } set: { choice in
+            plan?.setHandIn(choice, for: kind, ofRow: row.id)
+        }
+    }
+
     private func replaceBinding(_ row: SubmissionImportPlan.Row) -> Binding<Bool> {
         Binding {
             plan?.rows.first { $0.id == row.id }?.replaceExisting ?? false
@@ -297,6 +361,16 @@ struct SubmissionImportSheet: View {
         }
         if result.namesRemembered > 0 {
             parts.append("Remembered \(result.namesRemembered) D2L \(result.namesRemembered == 1 ? "name" : "names") for next time.")
+        }
+        let missing = ExtraFile.allCases.compactMap { kind -> String? in
+            guard let count = result.missing[kind], count > 0 else { return nil }
+            return "\(count) without a \(kind.title.lowercased())"
+        }
+        if !missing.isEmpty {
+            parts.append("\(missing.formatted(.list(type: .and)).prefix(1).uppercased() + missing.formatted(.list(type: .and)).dropFirst()).")
+        }
+        if result.itemsScored > 0 {
+            parts.append("Scored \(result.itemsScored) rubric \(result.itemsScored == 1 ? "item" : "items") for the data file and tracker; change them like any score.")
         }
         if !result.withoutReport.isEmpty {
             parts.append("No PDF to grade from \(result.withoutReport.formatted(.list(type: .and))). Their files are kept; convert the report to PDF and add it with Grading ▸ Add Report for This Student.")

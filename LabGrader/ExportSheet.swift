@@ -384,9 +384,10 @@ struct ExportSheet: View {
                     guard let student = submission.student else { continue }
                     progress = "Filling in rubric workbooks (\(index + 1) of \(submissions.count))…"
                     await Task.yield()
-                    let url = workbookFolder.appending(path: ExportNames.workbookFileName(for: student))
-                    let existing = try? Data(contentsOf: url)
                     do {
+                        let url = try ExportNames.workbookURL(for: student, workbookName: course.rubricWorkbookName,
+                                                              in: workbookFolder)
+                        let existing = try? Data(contentsOf: url)
                         let (data, result) = try StudentWorkbook.update(existing: existing, template: template,
                                                                         submission: submission)
                         try data.write(to: url, options: .atomic)

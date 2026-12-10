@@ -23,11 +23,42 @@ public enum ExportNames {
         return safe(parts.joined(separator: " - "))
     }
 
-    /// A student's rubric workbook: "Last, First.xlsx".
+    /// A student's rubric workbook: their name, then the name of the rubric
+    /// workbook the course was set up from, such as
+    /// "Bobcat, Bob 211 - Rubrics 202630.xlsx". Without a workbook name it's
+    /// just "Bobcat, Bob.xlsx", the name used before.
     @MainActor
-    public static func workbookFileName(for student: Student) -> String {
+    public static func workbookFileName(for student: Student, workbookName: String) -> String {
+        let suffix = Text.clean(((workbookName as NSString).deletingPathExtension))
+        let name = suffix.isEmpty ? studentWorkbookStem(student) : "\(studentWorkbookStem(student)) \(suffix)"
+        return safe(name) + ".xlsx"
+    }
+
+    /// The name student workbooks had before they carried the rubric
+    /// workbook's name: "Bobcat, Bob.xlsx".
+    @MainActor
+    public static func olderWorkbookFileName(for student: Student) -> String {
+        safe(studentWorkbookStem(student)) + ".xlsx"
+    }
+
+    /// Where a student's workbook is in `folder`. A workbook saved under the
+    /// older name is renamed first, so its filled-in tabs carry over instead
+    /// of a second copy being started.
+    @MainActor
+    public static func workbookURL(for student: Student, workbookName: String, in folder: URL) throws -> URL {
+        let url = folder.appending(path: workbookFileName(for: student, workbookName: workbookName))
+        let older = folder.appending(path: olderWorkbookFileName(for: student))
+        let files = FileManager.default
+        if older != url, !files.fileExists(atPath: url.path), files.fileExists(atPath: older.path) {
+            try files.moveItem(at: older, to: url)
+        }
+        return url
+    }
+
+    @MainActor
+    private static func studentWorkbookStem(_ student: Student) -> String {
         let name = [student.lastName, student.firstName].filter { !$0.isEmpty }.joined(separator: ", ")
-        return safe(name.isEmpty ? "Student" : name) + ".xlsx"
+        return name.isEmpty ? "Student" : name
     }
 
     /// The folder for one lab's feedback PDFs: "Lab 3 Report - Feedback PDFs".

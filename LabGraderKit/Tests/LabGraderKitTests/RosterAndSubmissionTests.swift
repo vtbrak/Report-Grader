@@ -6,7 +6,7 @@ import Testing
 @testable import LabGraderKit
 
 @MainActor
-private func makeCourse(_ context: ModelContext, students: [(String, String, String)] = []) -> (Course, Lab) {
+func makeCourse(_ context: ModelContext, students: [(String, String, String)] = []) -> (Course, Lab) {
     let course = CourseFactory.makeNewCourse(in: context, name: "BIO 211")
     let lab = Lab(name: "Lab 3 - Full Report", shortName: "Lab 3")
     lab.course = course
@@ -21,7 +21,7 @@ private func makeCourse(_ context: ModelContext, students: [(String, String, Str
 
 /// A one-page PDF. With `text`, it has that text to select; without, it's
 /// just a gray box, like a scanned page.
-private func makePDF(_ text: String?) -> Data {
+func makePDF(_ text: String?) -> Data {
     let data = NSMutableData()
     var box = CGRect(x: 0, y: 0, width: 612, height: 792)
     let consumer = CGDataConsumer(data: data as CFMutableData)!
@@ -42,7 +42,7 @@ private func makePDF(_ text: String?) -> Data {
     return data as Data
 }
 
-private func d2lName(_ prefix: String, _ student: String, _ file: String) -> String {
+func d2lName(_ prefix: String, _ student: String, _ file: String) -> String {
     "\(prefix) - \(student) - Nov 17, 2026 849 PM - \(file)"
 }
 
@@ -164,7 +164,7 @@ struct SubmissionImportTests {
     static func download() -> D2LDownload {
         D2LDownload(name: "A SDH - Lab 3 Report Final Download Dec 2, 2026 717 PM", entries: [
             (d2lName("100-9", "Gino Ocotpus", "Lab 3.pdf"), makePDF("Gino's report about succinate.")),
-            (d2lName("100-9", "Gino Ocotpus", "data.xlsx"), Data("sheet".utf8)),
+            (d2lName("100-9", "Gino Ocotpus", "photo.png"), Data("image".utf8)),
             (d2lName("200-9", "Steven Spider", "lab3 final.pdf"), makePDF("Steve's report.")),
             (d2lName("300-9", "Sarah Snake", "scan.pdf"), makePDF(nil)),
             (d2lName("300-9", "Sarah Snake", "draft.pdf"), makePDF("Short draft.")),
@@ -226,7 +226,7 @@ struct SubmissionImportTests {
         let gino = try #require(course.students.first { $0.firstName == "Gino" }?.submission(for: lab))
         #expect(gino.d2lPrefix == "100-9" && gino.pdfData != nil && gino.reportID != nil)
         #expect(gino.status == .notStarted && gino.submittedAt != nil)
-        #expect(gino.orderedFiles.map(\.fileName) == ["data.xlsx"])
+        #expect(gino.orderedFiles.map(\.fileName) == ["photo.png"])
 
         let sarah = try #require(course.students.first { $0.firstName == "Sarah" }?.submission(for: lab))
         #expect(sarah.originalFileName.hasSuffix("final.pdf"))

@@ -814,6 +814,65 @@ Checks:
   that's the course's name until one is typed in Course Settings ▸
   General. That placeholder is no longer shown; a named course still shows
   its name and term.
+- **Notes on comments deleted from the comment list** (2026-12-10): a
+  comment placed on a paper whose bank comment was deleted keeps its note
+  items. Edit Note and Remove Note (and the note field in the editor) now
+  show for any comment that has a note, linked or not.
+- **Student rubric workbook names** (2026-12-10): each student's workbook
+  is named with the student's name followed by the rubric workbook's name,
+  for example "Bobcat, Bob 211 - Rubrics 202630.xlsx". The part after the
+  name comes from the rubric workbook imported into the course, so it
+  follows next term's workbook. A workbook already saved as
+  "Bobcat, Bob.xlsx" is renamed on the next export (its filled-in tabs
+  kept, no second copy).
+- **Data file and research tracker check** (2026-12-10): importing a D2L
+  folder or zip now looks through each student's other files for the
+  data file and the research tracker.
+  - *How it decides:* a spreadsheet or PDF with "tracker" in its name, or
+    whose first column is headed "Article link", is the tracker. Another
+    spreadsheet with numbers in it, or a PDF that's mostly numbers, is the
+    data file. An Excel file wins over a PDF. Anything else is kept as an
+    other file, as before. On your real Lab 3 download it found 3 Excel
+    data files, 2 Excel trackers, and 1 data file sent as a PDF, and took
+    none of the reports for either.
+  - *Not kept:* the two files are left out of the course; only "handed
+    in", "handed in as a PDF", or "missing" is saved for each student and
+    round. A data file sent as a PDF is no longer picked as the report to
+    grade.
+  - *Import preview:* new Data File and Research Tracker columns show
+    Excel, PDF, or Missing. Click one to change it: pick another of the
+    student's files, Not Handed In, or Handed In Some Other Way. A file
+    switched to neither goes back to Other Files (and can be chosen as the
+    report). The summary after Import says how many came without each
+    file.
+  - *Rubric:* on Import, "Excel File is submitted, clearly labeled, and
+    calculations are present" and "Research Tracker is submitted on D2L"
+    are scored Proficient when the file is marked handed in and
+    Unsatisfactory when it's missing, in labs whose rubric has them. These
+    are normal scores (change them as usual; Undo takes them back with the
+    import). An item already scored is left alone, and the student still
+    shows as not started.
+  - *Class list:* "No data" or "No tracker" in orange at the end of a
+    student's line (hover for details, including "handed in as a PDF").
+    The right-click and "…" menus have Data File Handed In and Research
+    Tracker Handed In switches, one undo step each; they change only the
+    mark, not the rubric.
+  - *Which labs:* Course Settings ▸ Labs has Data file and Tracker
+    checkboxes for each lab. To start, every lab expects the data file,
+    and a lab expects the tracker when its rubric has the tracker item
+    (Lab 2, Lab 3 full, and Proposal). A lab without the checkbox shows no
+    column or mark for that file.
+  - Checks: 140 kit tests pass (new: spotting the files in Excel, CSV, and
+    PDF, your real download's files, the import preview's choices, scoring
+    on import, Undo and backups of the marks, and the workbook names), and
+    `.test-runs` is empty afterward. Tried in a practice course with an
+    anonymized download: the preview found each file, the hand changes
+    worked, 8 rubric items were scored, and the class list menus and
+    Course Settings checkboxes worked with Undo.
+
+## For the next update
+
+Nothing waiting.
 
 ## Later ideas (optional)
 

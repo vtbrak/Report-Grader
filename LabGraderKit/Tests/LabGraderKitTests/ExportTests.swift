@@ -472,3 +472,51 @@ struct ResubmissionTests {
         #expect(round2.rubricSheet.roundName == "Resubmission")
     }
 }
+
+@Suite("Student workbook names")
+@MainActor
+struct WorkbookNameTests {
+    func student() throws -> (ModelContainer, Student) {
+        let container = try CourseStore.inMemoryContainer()
+        let student = Student(firstName: "Bob", lastName: "Bobcat")
+        container.mainContext.insert(student)
+        return (container, student)
+    }
+
+    @Test func nameIsFollowedByTheRubricWorkbooksName() throws {
+        let (container, bob) = try student()
+        defer { withExtendedLifetime(container) {} }
+        #expect(ExportNames.workbookFileName(for: bob, workbookName: "211 - Rubrics 202630.xlsx")
+                == "Bobcat, Bob 211 - Rubrics 202630.xlsx")
+        // A course without a workbook name keeps the older name.
+        #expect(ExportNames.workbookFileName(for: bob, workbookName: "") == "Bobcat, Bob.xlsx")
+    }
+
+    @Test func olderWorkbookIsRenamedNotCopied() throws {
+        let (container, bob) = try student()
+        defer { withExtendedLifetime(container) {} }
+        try TestWorkspace.withFolder { folder in
+            let older = folder.appending(path: "Bobcat, Bob.xlsx")
+            try Data("filled in".utf8).write(to: older)
+            let url = try ExportNames.workbookURL(for: bob, workbookName: "211 - Rubrics 202630.xlsx", in: folder)
+            #expect(url.lastPathComponent == "Bobcat, Bob 211 - Rubrics 202630.xlsx")
+            #expect(try String(contentsOf: url, encoding: .utf8) == "filled in")
+            #expect(!FileManager.default.fileExists(atPath: older.path))
+            // Already renamed: asking again finds the same file.
+            #expect(try ExportNames.workbookURL(for: bob, workbookName: "211 - Rubrics 202630.xlsx", in: folder) == url)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == [url.lastPathComponent])
+        }
+    }
+
+    @Test func newerWorkbookWinsOverAnOlderOne() throws {
+        let (container, bob) = try student()
+        defer { withExtendedLifetime(container) {} }
+        try TestWorkspace.withFolder { folder in
+            try Data("old".utf8).write(to: folder.appending(path: "Bobcat, Bob.xlsx"))
+            let newer = folder.appending(path: "Bobcat, Bob 211 - Rubrics 202630.xlsx")
+            try Data("new".utf8).write(to: newer)
+            let url = try ExportNames.workbookURL(for: bob, workbookName: "211 - Rubrics 202630.xlsx", in: folder)
+            #expect(try String(contentsOf: url, encoding: .utf8) == "new")
+        }
+    }
+}

@@ -81,6 +81,13 @@ public final class Lab {
     /// Whether students can resubmit this lab for a second grade (Lab 2).
     /// The resubmission has its own scores and comments.
     public var hasResubmission: Bool = false
+    /// Whether reports in this lab come with a data file (an Excel sheet).
+    /// Nil means yes. See `expectsDataFile`.
+    public var dataFileExpectedSetting: Bool?
+    /// Whether reports in this lab come with a research tracker. Nil means
+    /// yes when the lab's rubric has an item for it. See
+    /// `expectsResearchTracker`.
+    public var trackerExpectedSetting: Bool?
 
     @Relationship(deleteRule: .cascade, inverse: \RubricSection.lab)
     public var rubricSections: [RubricSection] = []
@@ -327,6 +334,11 @@ public final class Submission {
     public var round: Int = 1
     /// Handed in late: the total loses `Scoring.latePenalty` points.
     public var isLate: Bool = false
+    /// Whether the data file came with the report: a `HandIn` raw value, or
+    /// "" when it wasn't checked. See `handIn(_:)`.
+    public var dataFileRaw: String = ""
+    /// The same for the research tracker.
+    public var researchTrackerRaw: String = ""
 
     @Relationship(deleteRule: .cascade, inverse: \ItemScore.submission)
     public var scores: [ItemScore] = []

@@ -514,6 +514,30 @@ struct UndoTests {
         }
     }
 
+    @Test func handInMarksAndLabSettingsAreUndone() throws {
+        try TestWorkspace.withFolder { folder in
+            let f = try Fixture(folder: folder)
+            defer { withExtendedLifetime(f.container) {} }
+            let submission = try #require(f.course.students[0].submission(for: f.lab))
+            f.step("Mark Data File Handed In", scope: bobsScope(f)) { submission.setHandIn(.handedIn, for: .dataFile) }
+            f.step("Expect Research Tracker") { f.lab.trackerExpectedSetting = true }
+            #expect(try f.saved().fetch(FetchDescriptor<Submission>()).first?.dataFileRaw == "handedIn")
+            f.undo.undo()
+            #expect(f.lab.trackerExpectedSetting == nil)
+            #expect(submission.handIn(.dataFile) == .handedIn)
+            f.undo.undo()
+            #expect(submission.handIn(.dataFile) == nil)
+            f.undo.redo()
+            f.undo.redo()
+            #expect(submission.handIn(.dataFile) == .handedIn && f.lab.trackerExpectedSetting == true)
+
+            // Backups keep the marks.
+            let snapshot = CourseSnapshot(course: f.course, savedAt: .now)
+            let saved = try #require(snapshot.students.flatMap(\.submissions).first)
+            #expect(saved.dataFile == "handedIn" && saved.researchTracker == nil)
+        }
+    }
+
     @Test func lateMarkIsUndoneAndSaved() throws {
         try TestWorkspace.withFolder { folder in
             let f = try Fixture(folder: folder)

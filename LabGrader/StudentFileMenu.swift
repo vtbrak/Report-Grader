@@ -7,6 +7,8 @@ enum StudentFileAction {
     case replaceReport
     case deleteReport
     case deleteFile(SubmissionFile)
+    /// Marks the data file or tracker as handed in or missing.
+    case setHandIn(ExtraFile, Bool)
 }
 
 /// The items in a student's right-click menu and "…" menu: add, replace,
@@ -33,6 +35,15 @@ struct StudentFileMenuItems: View {
                     ForEach(files) { file in
                         Button("\(file.fileName)…") { perform(student, .deleteFile(file)) }
                     }
+                }
+            }
+            let expected = ExtraFile.allCases.filter { lab.expects($0) }
+            if !expected.isEmpty {
+                Divider()
+                ForEach(expected) { kind in
+                    Toggle("\(kind.title) Handed In", isOn: Binding(
+                        get: { submission?.handIn(kind)?.isHandedIn ?? false },
+                        set: { perform(student, .setHandIn(kind, $0)) }))
                 }
             }
         } else {

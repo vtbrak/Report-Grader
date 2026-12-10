@@ -39,7 +39,7 @@ struct CourseSettingsSheet: View {
             }
             .padding()
         }
-        .frame(width: 640, height: 500)
+        .frame(width: 760, height: 500)
     }
 }
 
@@ -189,8 +189,27 @@ struct LabRow: View {
             Toggle("Resubmission", isOn: $lab.hasResubmission.undoable(history, "Change Resubmission", key: FieldKey(lab, "hasResubmission")))
                 .toggleStyle(.checkbox)
                 .help("Students can resubmit this lab. The resubmission is graded separately and goes to the gradebook's Resubmit column.")
+            Toggle("Data file", isOn: expectation(.dataFile))
+                .toggleStyle(.checkbox)
+                .help("Reports come with a data file (an Excel sheet). Imports check for it, and score the rubric's “Excel File is submitted” item if there is one.")
+            Toggle("Tracker", isOn: expectation(.researchTracker))
+                .toggleStyle(.checkbox)
+                .help("Reports come with a research tracker. Imports check for it, and score the rubric's “Research Tracker is submitted” item if there is one.")
         }
         .padding(.vertical, 3)
+    }
+
+    private func expectation(_ kind: ExtraFile) -> Binding<Bool> {
+        Binding {
+            lab.expects(kind)
+        } set: { expected in
+            history.perform(expected ? "Check for \(kind.title)" : "Don't Check for \(kind.title)") {
+                switch kind {
+                case .dataFile: lab.dataFileExpectedSetting = expected
+                case .researchTracker: lab.trackerExpectedSetting = expected
+                }
+            }
+        }
     }
 }
 

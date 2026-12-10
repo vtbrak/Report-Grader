@@ -84,10 +84,10 @@ struct StudentRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(student.fullName.isEmpty ? "Unnamed Student" : student.fullName)
                     .lineLimit(1)
-                Text(detail)
+                (Text(detail).foregroundStyle(.secondary) + missingFiles)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .help(missingFilesHelp)
             }
             Spacer(minLength: 4)
             if let fileAction, lab != nil, isHovering || isSelected {
@@ -123,6 +123,30 @@ struct StudentRow: View {
         }
         if submission?.isLate == true { parts.append("Late") }
         return parts.joined(separator: " · ")
+    }
+
+    /// The data file and tracker this lab expects, marked missing.
+    private var missing: [ExtraFile] {
+        guard let lab, let submission else { return [] }
+        return ExtraFile.allCases.filter { lab.expects($0) && submission.handIn($0) == .missing }
+    }
+
+    /// "No data", "No tracker", in orange after the detail.
+    private var missingFiles: Text {
+        let names = missing.map { "No \($0.shortTitle.lowercased())" }
+        return names.isEmpty ? Text("") : Text(" · " + names.joined(separator: " · ")).foregroundStyle(.orange)
+    }
+
+    private var missingFilesHelp: String {
+        guard let lab, let submission else { return "" }
+        return ExtraFile.allCases.filter { lab.expects($0) }.compactMap { kind in
+            switch submission.handIn(kind) {
+            case .missing?: "No \(kind.title.lowercased()) handed in"
+            case .handedIn?: "\(kind.title) handed in"
+            case .handedInAsPDF?: "\(kind.title) handed in as a PDF"
+            case nil: nil
+            }
+        }.joined(separator: "\n")
     }
 }
 

@@ -357,7 +357,7 @@ final class GradingPDFView: PDFView {
         let bankText = annotation.bankComment?.text
         let editor = PlacedCommentEditor(
             title: annotation.bankComment.map { $0.title.isEmpty ? "Comment" : $0.title } ?? "Your Own Comment",
-            quoted: annotation.quotedText, bankText: bankText, showsNote: annotation.bankComment != nil,
+            quoted: annotation.quotedText, bankText: bankText, showsNote: annotation.hasNoteOption,
             isNew: false, draft: draft,
             done: { [weak self] in self?.popover?.close() },
             delete: { [weak self] in
@@ -513,7 +513,7 @@ final class CommentOverlayView: NSView {
         guard let controller else { return [] }
         return [hoveredID, controller.selectedID].compactMap { $0 }
             .reduce(into: [UUID]()) { if !$0.contains($1) { $0.append($1) } }
-            .filter { controller.annotation($0)?.bankComment != nil }
+            .filter { controller.annotation($0)?.hasNoteOption == true }
     }
 
     /// A round button hanging from the bottom edge of a comment's box,
@@ -750,7 +750,7 @@ final class CommentOverlayView: NSView {
         if annotation.isEdited, let bankText = annotation.bankComment?.text {
             menu.addItem(MenuAction.item("Use the Bank's Wording") { controller.setText(bankText, of: id) })
         }
-        if annotation.bankComment != nil {
+        if annotation.hasNoteOption {
             menu.addItem(MenuAction.item(annotation.note.isEmpty ? "Add a Note…" : "Edit Note…") { controller.editNote(id) })
             if !annotation.note.isEmpty {
                 menu.addItem(MenuAction.item("Remove Note") { controller.setNote("", of: id) })
@@ -775,4 +775,11 @@ final class MenuAction: NSObject {
         item.representedObject = target        // keeps the target alive
         return item
     }
+}
+
+extension Annotation {
+    /// Bank comments can carry a note. A comment whose bank comment was
+    /// deleted keeps any note it has, so the note can still be changed or
+    /// removed.
+    var hasNoteOption: Bool { bankComment != nil || !note.isEmpty }
 }

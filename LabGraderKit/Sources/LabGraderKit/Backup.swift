@@ -62,6 +62,11 @@ public struct CourseSnapshot: Codable, Equatable, Sendable {
         public var status: String
         /// True when marked late; nil otherwise and in older backups.
         public var isLate: Bool?
+        /// Whether the data file and research tracker came in ("missing",
+        /// "handedIn", "handedInAsPDF"); nil when not checked and in older
+        /// backups.
+        public var dataFile: String?
+        public var researchTracker: String?
         public var hasPDF: Bool
         public var scores: [ScoreSnapshot]
         public var annotations: [AnnotationSnapshot]
@@ -133,6 +138,8 @@ extension CourseSnapshot.SubmissionSnapshot {
         submittedAt = submission.submittedAt
         status = submission.statusRaw
         isLate = submission.isLate ? true : nil
+        dataFile = submission.dataFileRaw.isEmpty ? nil : submission.dataFileRaw
+        researchTracker = submission.researchTrackerRaw.isEmpty ? nil : submission.researchTrackerRaw
         hasPDF = submission.pdfData != nil
 
         var scores: [CourseSnapshot.ScoreSnapshot] = []

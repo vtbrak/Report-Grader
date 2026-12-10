@@ -18,6 +18,8 @@ public struct CourseState: Equatable, Sendable {
         var sortOrder: Int
         var rubricSheetName = ""
         var hasResubmission = false
+        var dataFileExpected: Bool?
+        var trackerExpected: Bool?
         var course: UUID?
     }
     struct SectionRecord: Equatable, Sendable {
@@ -56,6 +58,8 @@ public struct CourseState: Equatable, Sendable {
         var d2lPrefix, originalFileName, statusRaw: String
         var round = 1
         var isLate = false
+        var dataFileRaw = ""
+        var researchTrackerRaw = ""
         var submittedAt: Date?
         var reportID: UUID?
         var lab, student: UUID?
@@ -128,7 +132,9 @@ public struct CourseState: Equatable, Sendable {
         for lab in all.labs {
             state.labs[lab.uid] = LabRecord(name: lab.name, shortName: lab.shortName,
                                             sortOrder: lab.sortOrder, rubricSheetName: lab.rubricSheetName,
-                                            hasResubmission: lab.hasResubmission, course: lab.course?.uid)
+                                            hasResubmission: lab.hasResubmission,
+                                            dataFileExpected: lab.dataFileExpectedSetting,
+                                            trackerExpected: lab.trackerExpectedSetting, course: lab.course?.uid)
         }
         for section in all.sections {
             state.sections[section.uid] = SectionRecord(title: section.title, sortOrder: section.sortOrder,
@@ -189,6 +195,7 @@ public struct CourseState: Equatable, Sendable {
         submissions[submission.uid] = SubmissionRecord(
             d2lPrefix: submission.d2lPrefix, originalFileName: submission.originalFileName,
             statusRaw: submission.statusRaw, round: submission.round, isLate: submission.isLate,
+            dataFileRaw: submission.dataFileRaw, researchTrackerRaw: submission.researchTrackerRaw,
             submittedAt: submission.submittedAt,
             reportID: submission.reportID, lab: submission.lab?.uid, student: submission.student?.uid)
         if let reports, let id = submission.reportID, reports.data[id] == nil {
@@ -376,6 +383,8 @@ public struct CourseState: Equatable, Sendable {
             set(lab, \.sortOrder, record.sortOrder)
             set(lab, \.rubricSheetName, record.rubricSheetName)
             set(lab, \.hasResubmission, record.hasResubmission)
+            set(lab, \.dataFileExpectedSetting, record.dataFileExpected)
+            set(lab, \.trackerExpectedSetting, record.trackerExpected)
             link(lab, \.course, to: record.course.flatMap { live.courses[$0] }, in: \Course.labs)
         }
         for (uid, record) in sections {
@@ -428,6 +437,8 @@ public struct CourseState: Equatable, Sendable {
             set(submission, \.statusRaw, record.statusRaw)
             set(submission, \.round, record.round)
             set(submission, \.isLate, record.isLate)
+            set(submission, \.dataFileRaw, record.dataFileRaw)
+            set(submission, \.researchTrackerRaw, record.researchTrackerRaw)
             set(submission, \.submittedAt, record.submittedAt)
             if submission.reportID != record.reportID {
                 if let id = record.reportID {

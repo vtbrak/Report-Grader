@@ -480,6 +480,16 @@ struct CourseEditor: View {
             if let submission, submission.pdfData != nil { pendingFileChange = .deleteReport(submission) }
         case .deleteFile(let file):
             if let submission { pendingFileChange = .deleteFile(submission, file) }
+        case .setHandIn(let kind, let handedIn):
+            // Only the mark: the rubric item is scored by hand.
+            history.perform(handedIn ? "Mark \(kind.title) Handed In" : "Mark \(kind.title) Missing",
+                            scope: .init(student: student, lab: lab)) {
+                let submission = student.makeSubmission(for: lab, round: round, context: context)
+                let current = submission.handIn(kind)
+                if handedIn != (current?.isHandedIn ?? false) {
+                    submission.setHandIn(handedIn ? .handedIn : .missing, for: kind)
+                }
+            }
         }
     }
 

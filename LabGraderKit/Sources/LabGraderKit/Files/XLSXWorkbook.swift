@@ -28,6 +28,11 @@ public struct XLSXWorkbook: Sendable {
             cells[row]?[column]
         }
 
+        /// The rightmost column with a value in a row, or 0 for an empty row.
+        public func lastColumn(inRow row: Int) -> Int {
+            cells[row]?.keys.max() ?? 0
+        }
+
         /// The values of one row, columns 1...count, with nil for empty cells.
         public func row(_ row: Int, columns count: Int) -> [String?] {
             (1...count).map { cells[row]?[$0] }

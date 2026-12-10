@@ -23,6 +23,7 @@ Lab Grader Backups/
 /*.xlsx
 /*.csv
 /*.qms
+/*.docx
 
 # Local Claude settings
 .claude/
