@@ -95,7 +95,7 @@ struct ExportSheet: View {
                 Section {
                     Toggle(isOn: $makeWorkbooks) {
                         Text("Student rubric workbooks")
-                        Text("Fills in this lab's tab in each student's “Last, First.xlsx”, made from your rubric workbook. Other tabs and your own changes are kept.")
+                        Text("Fills in this lab's tab in each student's “\(ExportNames.workbookFileNamePattern(workbookName: course.rubricWorkbookName))”, made from your rubric workbook. Other tabs and your own changes are kept.")
                     }
                     if makeWorkbooks { workbookOptions }
                 }

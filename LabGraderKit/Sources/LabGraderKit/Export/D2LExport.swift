@@ -29,9 +29,18 @@ public enum ExportNames {
     /// just "Bobcat, Bob.xlsx", the name used before.
     @MainActor
     public static func workbookFileName(for student: Student, workbookName: String) -> String {
+        workbookFileName(stem: studentWorkbookStem(student), workbookName: workbookName)
+    }
+
+    /// The pattern student workbooks are named by, for describing it:
+    /// "Last, First 211 - Rubrics 202630.xlsx".
+    public static func workbookFileNamePattern(workbookName: String) -> String {
+        workbookFileName(stem: "Last, First", workbookName: workbookName)
+    }
+
+    static func workbookFileName(stem: String, workbookName: String) -> String {
         let suffix = Text.clean(((workbookName as NSString).deletingPathExtension))
-        let name = suffix.isEmpty ? studentWorkbookStem(student) : "\(studentWorkbookStem(student)) \(suffix)"
-        return safe(name) + ".xlsx"
+        return safe(suffix.isEmpty ? stem : "\(stem) \(suffix)") + ".xlsx"
     }
 
     /// The name student workbooks had before they carried the rubric

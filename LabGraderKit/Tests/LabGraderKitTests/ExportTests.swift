@@ -490,6 +490,10 @@ struct WorkbookNameTests {
                 == "Bobcat, Bob 211 - Rubrics 202630.xlsx")
         // A course without a workbook name keeps the older name.
         #expect(ExportNames.workbookFileName(for: bob, workbookName: "") == "Bobcat, Bob.xlsx")
+        // The Export sheet describes the name with this.
+        #expect(ExportNames.workbookFileNamePattern(workbookName: "211 - Rubrics 202630.xlsx")
+                    == "Last, First 211 - Rubrics 202630.xlsx")
+        #expect(ExportNames.workbookFileNamePattern(workbookName: "") == "Last, First.xlsx")
     }
 
     @Test func olderWorkbookIsRenamedNotCopied() throws {
