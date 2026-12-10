@@ -970,6 +970,15 @@ Checks:
     resubmission export gave Gino and Sarah (who didn't resubmit)
     rubric-only PDFs, 41.5 in the Group B Resubmit column, and
     resubmission tabs. 149 kit tests pass.
+- **Reports keep their place** (2026-12-10): clicking to another
+  student and back opens their report where you left it, at the same
+  line, instead of at the top. Each window remembers the spot for every
+  report you've looked at until the course is closed. The page number
+  under the report also no longer shows the last report's page for a
+  moment after switching.
+  - *Checked:* in a separate test copy of the app on the Sample Course:
+    Angela's report scrolled to page 3, then Carol's, then back to
+    Angela's at the same text on page 3; Carol's opened at the top.
 
 ## For the next update
 

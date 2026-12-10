@@ -153,7 +153,39 @@ final class GradingPDFView: PDFView {
         return (first...last).compactMap { document.page(at: $0) }
     }
 
-    func showDocument(_ document: PDFDocument?) {
+    /// A place in a report: a point on a page, and how far down the view
+    /// that point was.
+    struct ScrollSpot {
+        var pageIndex: Int
+        var pointOnPage: CGPoint
+    }
+
+    /// The point on the report at the top of the view.
+    var scrollSpot: ScrollSpot? {
+        guard let document, document.pageCount > 0 else { return nil }
+        let top = CGPoint(x: bounds.midX, y: isFlipped ? bounds.minY + 1 : bounds.maxY - 1)
+        guard let page = page(for: top, nearest: true) else { return nil }
+        let index = document.index(for: page)
+        guard index != NSNotFound else { return nil }
+        return ScrollSpot(pageIndex: index, pointOnPage: convert(top, to: page))
+    }
+
+    /// Scrolls so the spot's point is at the top of the view again.
+    private func scroll(to spot: ScrollSpot) {
+        guard let page = document?.page(at: spot.pageIndex),
+              let scrollView, let documentView else { return }
+        layoutSubtreeIfNeeded()
+        let clipView = scrollView.contentView
+        let top = CGPoint(x: bounds.midX, y: isFlipped ? bounds.minY + 1 : bounds.maxY - 1)
+        let now = documentView.convert(top, from: self)
+        let wanted = documentView.convert(convert(spot.pointOnPage, from: page), from: self)
+        var origin = clipView.bounds.origin
+        origin.y += wanted.y - now.y
+        clipView.scroll(to: clipView.constrainBoundsRect(NSRect(origin: origin, size: clipView.bounds.size)).origin)
+        scrollView.reflectScrolledClipView(clipView)
+    }
+
+    func showDocument(_ document: PDFDocument?, at spot: ScrollSpot? = nil) {
         popover?.close()
         // Drop the old report's selected text first: PDFKit scrolls while it
         // takes in the new document, and the selection's pages would belong
@@ -167,6 +199,16 @@ final class GradingPDFView: PDFView {
         // the views PDFKit makes for the new document.
         needsLayout = true
         overlay.needsDisplay = true
+        // Back to where the report was left, once PDFKit has laid out and
+        // scaled the new pages.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.document === document else { return }
+            if let spot { self.scroll(to: spot) }
+            // PDFKit can report the old report's page while it switches.
+            if let page = self.page(for: CGPoint(x: self.bounds.midX, y: self.bounds.midY), nearest: true), let index = self.controller.pageIndex(of: page), self.controller.pageIndex != index {
+                self.controller.pageIndex = index
+            }
+        }
     }
 
     func pagesResized() {

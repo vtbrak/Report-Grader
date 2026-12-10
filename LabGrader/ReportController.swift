@@ -22,6 +22,9 @@ final class ReportController {
     private(set) var layout: CommentLayout?
     @ObservationIgnored private var pages: ReportPages?
     @ObservationIgnored private var loadedReportID: UUID?
+    /// Where each report was scrolled to when you left it, so going back to
+    /// it opens at the same place.
+    @ObservationIgnored private var scrollSpots: [UUID: GradingPDFView.ScrollSpot] = [:]
 
     /// The selected comment on the report.
     var selectedID: UUID? {
@@ -45,6 +48,7 @@ final class ReportController {
         self.submission = submission
         let reportID = submission?.pdfData == nil ? nil : submission?.reportID
         if reportID != loadedReportID || (reportID == nil && document != nil) {
+            if let leaving = loadedReportID, let spot = view?.scrollSpot { scrollSpots[leaving] = spot }
             loadedReportID = reportID
             selectedID = nil
             if let data = submission?.pdfData, let document = PDFDocument(data: data) {
@@ -60,7 +64,7 @@ final class ReportController {
             // keeps the page sizes it was given and draws nothing over
             // pages that change size while it's still taking them in.
             applyLayout()
-            view?.showDocument(document)
+            view?.showDocument(document, at: reportID.flatMap { scrollSpots[$0] })
             return
         }
         refresh()
