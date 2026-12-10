@@ -77,6 +77,10 @@ struct LabsSettings: View {
     @State private var selection: PersistentIdentifier?
     /// A lab with student work, waiting for a confirmation to delete.
     @State private var pendingDelete: Lab?
+    /// The lab whose reports are being managed.
+    @State private var managing: Lab?
+    /// The lab whose scores are being imported from the student workbooks.
+    @State private var importingScores: Lab?
 
     private var labs: [Lab] { course.orderedLabs }
 
@@ -97,13 +101,27 @@ struct LabsSettings: View {
                 }
             }
 
-            AddRemoveBar(canRemove: selection != nil, add: addLab, remove: removeSelected,
-                         duplicate: duplicateSelected)
+            HStack {
+                AddRemoveBar(canRemove: selection != nil, add: addLab, remove: removeSelected,
+                             duplicate: duplicateSelected)
+                Button("Manage Reports…") { managing = labs.first { $0.persistentModelID == selection } }
+                    .disabled(selection == nil)
+                    .help("Delete several students' reports, or all of a lab's, with their scores and comments.")
+                Button("Import Scores…") { importingScores = labs.first { $0.persistentModelID == selection } }
+                    .disabled(selection == nil)
+                    .help("Put the lab's rubric scores back from the students' rubric workbooks, if scores were lost.")
+            }
 
             Text("“Short name” is how the comment list refers to the lab, such as “Lab 3” or “IP”. Drag labs to reorder them. Duplicate copies a lab's rubric and comments, but not its grades.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.top, 8)
+        }
+        .sheet(item: $managing) { lab in
+            ManageReportsSheet(lab: lab)
+        }
+        .sheet(item: $importingScores) { lab in
+            ImportScoresSheet(course: course, lab: lab)
         }
         .confirmationDialog("Delete “\(pendingDelete?.name ?? "")” and its grades?",
                             isPresented: Binding(get: { pendingDelete != nil },

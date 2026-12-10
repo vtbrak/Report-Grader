@@ -417,6 +417,9 @@ public final class ItemScore {
     public var submission: Submission?
     public var levelRaw: String
     public var points: Double
+    /// Copied from the first submission when the resubmission was started,
+    /// and not set again since. Setting the score clears it.
+    public var fromFirstRound: Bool = false
 
     public init(level: RubricLevel, points: Double) {
         self.levelRaw = level.rawValue

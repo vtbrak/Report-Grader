@@ -151,6 +151,7 @@ extension Submission {
         if let existing = score(for: item) {
             existing.levelRaw = level.rawValue
             existing.points = points
+            existing.fromFirstRound = false
             return existing
         }
         let score = ItemScore(level: level, points: points)
@@ -158,6 +159,15 @@ extension Submission {
         score.submission = self
         scores.append(score)
         return score
+    }
+
+    /// Whether the item's score was copied from the first submission, not
+    /// set on this resubmission, and is below the item's top score: one the
+    /// student may have fixed, so it's shown for review. Top scores and
+    /// checks look like any other score.
+    public func needsReview(_ item: RubricItem) -> Bool {
+        guard let score = score(for: item), score.fromFirstRound, !item.isCheckOnly else { return false }
+        return score.level != .proficient && score.points < item.maxPoints - 0.0001
     }
 
     public func clearScore(for item: RubricItem) {

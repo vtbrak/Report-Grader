@@ -67,6 +67,7 @@ public struct CourseState: Equatable, Sendable {
     struct ScoreRecord: Equatable, Sendable {
         var levelRaw: String
         var points: Double
+        var fromFirstRound = false
         var item, submission: UUID?
     }
     /// The file's bytes are in the `ReportVault`, under the file's uid.
@@ -206,6 +207,7 @@ public struct CourseState: Equatable, Sendable {
     @MainActor
     private mutating func add(_ score: ItemScore) {
         scores[score.uid] = ScoreRecord(levelRaw: score.levelRaw, points: score.points,
+                                        fromFirstRound: score.fromFirstRound,
                                         item: score.item?.uid, submission: score.submission?.uid)
     }
 
@@ -458,6 +460,7 @@ public struct CourseState: Equatable, Sendable {
             let score = live.scores[uid]!
             set(score, \.levelRaw, record.levelRaw)
             set(score, \.points, record.points)
+            set(score, \.fromFirstRound, record.fromFirstRound)
             link(score, \.item, to: record.item.flatMap { live.items[$0] }, in: \RubricItem.scores)
             link(score, \.submission, to: record.submission.flatMap { live.submissions[$0] }, in: \Submission.scores)
         }

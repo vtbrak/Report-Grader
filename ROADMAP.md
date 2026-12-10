@@ -920,6 +920,36 @@ Checks:
     removed, so no one is uploaded twice. The message after export names
     the group folders.
 
+- **Resubmission scores to review** (2026-12-10): a resubmission starts
+  with the first submission's rubric scores. A copied score below the
+  item's top score is now light orange instead of gray, so the items the
+  student lost points on stand out. Copied top scores (Proficient, or full
+  points) and checks look like any other score. Setting a score on the
+  resubmission, even the same one again, makes it gray. These items don't
+  count as left to score, and Mark as Done doesn't warn. Undo keeps the
+  mark. Resubmissions started before this update show no orange.
+- **Deleting several reports, or a whole lab's** (2026-12-10): Course
+  Settings ▸ Labs ▸ Manage Reports… lists the selected lab's students who
+  have a report, scores, or comments, for the first submission or the
+  resubmission. Check students one by one, Select All, or Select Group,
+  then Delete. Each student starts over: the report, rubric scores, placed
+  comments, other files, data file and tracker marks, and late mark go.
+  The confirmation says how many have scores, comments, or are done. The
+  rubric stays, and Edit ▸ Undo brings everything back, reports included.
+- **Importing scores from the student workbooks** (2026-12-10): Course
+  Settings ▸ Labs ▸ Import Scores… reads each student's rubric workbook
+  (the ones Export for D2L fills in) and puts the lab's scores back, for
+  when the course file loses them. The gradebook CSV only has totals, so
+  the workbooks are what's read. It shows each student's workbook total
+  beside the app's, and starts with the students whose totals differ
+  checked. Items are found by the same row matching as the export; the
+  late penalty and comments aren't in the workbooks, so they aren't
+  restored. Undo takes it back.
+  - *Checked:* on the Sample Course, outside the app (your copy was
+    open): 5 resubmissions each flagged the 14 of 42 items below the top
+    score; deleting all 7 drafts left the resubmissions; importing from
+    the workbooks restored all 7 totals exactly. 148 kit tests pass.
+
 ## For the next update
 
 Nothing waiting.

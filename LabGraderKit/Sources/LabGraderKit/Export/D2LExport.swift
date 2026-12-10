@@ -64,6 +64,15 @@ public enum ExportNames {
         return url
     }
 
+    /// A student's workbook in `folder`, under its name or the older name,
+    /// or nil if there's none. Nothing is renamed.
+    @MainActor
+    public static func existingWorkbookURL(for student: Student, workbookName: String, in folder: URL) -> URL? {
+        [workbookFileName(for: student, workbookName: workbookName), olderWorkbookFileName(for: student)]
+            .map { folder.appending(path: $0) }
+            .first { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
     @MainActor
     private static func studentWorkbookStem(_ student: Student) -> String {
         let name = [student.lastName, student.firstName].filter { !$0.isEmpty }.joined(separator: ", ")

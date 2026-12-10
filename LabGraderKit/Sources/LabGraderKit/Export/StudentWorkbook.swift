@@ -121,25 +121,112 @@ public enum StudentWorkbook {
     @MainActor
     static func fills(for submission: Submission,
                       layout: [(title: String, items: [(item: RubricDraft.Item, row: Int)])]) -> ([Fill], [String]) {
-        var fills: [Fill] = []
+        guard let lab = submission.lab else { return ([], []) }
+        let (rows, unmatched) = itemRows(for: lab, layout: layout)
+        let fills = rows.map { item, row in
+            let score = submission.score(for: item)
+            return Fill(row: row, level: score?.level, points: score?.points)
+        }
+        return (fills, unmatched)
+    }
+
+    /// Each of the lab's rubric items and its row on the tab, matched by
+    /// section and wording, and the items that weren't found.
+    @MainActor
+    static func itemRows(for lab: Lab, layout: [(title: String, items: [(item: RubricDraft.Item, row: Int)])])
+        -> ([(item: RubricItem, row: Int)], [String]) {
+        var found: [(item: RubricItem, row: Int)] = []
         var unmatched: [String] = []
         var unusedSections = Array(layout.indices)
-        for (index, section) in (submission.lab?.orderedRubricSections ?? []).enumerated() {
+        for (index, section) in lab.orderedRubricSections.enumerated() {
             let match = unusedSections.first { Text.key(layout[$0].title) == Text.key(section.title) }
                 ?? (unusedSections.contains(index) ? index : nil)
             var rows = match.map { layout[$0].items.filter { !$0.item.isHeading } } ?? []
             if let match { unusedSections.removeAll { $0 == match } }
             for item in section.orderedItems where !item.isHeading {
-                guard let found = rows.firstIndex(where: { Text.key($0.item.text) == Text.key(item.text) }) else {
+                guard let at = rows.firstIndex(where: { Text.key($0.item.text) == Text.key(item.text) }) else {
                     unmatched.append(item.text)
                     continue
                 }
-                let row = rows.remove(at: found).row
-                let score = submission.score(for: item)
-                fills.append(Fill(row: row, level: score?.level, points: score?.points))
+                found.append((item, rows.remove(at: at).row))
             }
         }
-        return (fills, unmatched)
+        return (found, unmatched)
+    }
+
+    // MARK: Reading scores back
+
+    /// The scores on one lab's tab of a student's workbook.
+    public struct ReadScores {
+        public struct Score {
+            public var item: RubricItem
+            /// Nil when the row has no mark: the item wasn't scored.
+            public var level: RubricLevel?
+            public var points: Double
+        }
+        public var tabName: String
+        /// Every item found on the tab, marked or not.
+        public var scores: [Score]
+        /// Rubric items that weren't found on the tab.
+        public var unmatchedItems: [String]
+
+        /// Items with a mark.
+        public var scoredCount: Int { scores.filter { $0.level != nil }.count }
+        /// The total of the marked items.
+        public var total: Double { scores.filter { $0.level != nil }.reduce(0) { $0 + $1.points } }
+    }
+
+    /// Reads the scores back from the lab's tab (or its resubmission tab)
+    /// of a student's workbook: the "x" under Unsatisfactory, Needs
+    /// Improvement, or Proficient, and the points typed in for Needs
+    /// Improvement. Rows come from the template's tab, as when writing.
+    @MainActor
+    public static func readScores(workbook: Data, template: Data, lab: Lab, round: Int) throws -> ReadScores {
+        let templateBook = try XLSXWorkbook(data: template)
+        guard let baseTab = templateTabName(for: lab, in: templateBook),
+              let templateSheet = templateBook.sheet(named: baseTab) else {
+            throw StudentWorkbookError.noTab(lab: lab.name)
+        }
+        let tab = round > 1 ? resubmitTabName(for: baseTab) : baseTab
+        guard let sheet = try XLSXWorkbook(data: workbook).sheet(named: tab) else {
+            throw StudentWorkbookError.missingTab(tab)
+        }
+        let (rows, unmatched) = itemRows(for: lab, layout: RubricWorkbookReader.itemRows(in: templateSheet))
+        let scores = rows.map { item, row -> ReadScores.Score in
+            func marked(_ column: Int) -> Bool { !(sheet.value(row: row, column: column) ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+            let level: RubricLevel? = marked(5) ? .proficient : marked(4) ? .needsImprovement : marked(3) ? .unsatisfactory : nil
+            var points = 0.0
+            switch level {
+            case .proficient?: points = item.maxPoints
+            case .needsImprovement?:
+                let typed = Double(sheet.value(row: row, column: 6) ?? "") ?? 0
+                points = typed > 0 && typed < item.maxPoints ? typed : 0
+            default: break
+            }
+            // Needs Improvement without usable points can't be kept as typed.
+            if level == .needsImprovement && points == 0 { return ReadScores.Score(item: item, level: nil, points: 0) }
+            return ReadScores.Score(item: item, level: level, points: points)
+        }
+        return ReadScores(tabName: tab, scores: scores, unmatchedItems: unmatched)
+    }
+
+    /// Puts read scores on a submission: each item found on the tab gets
+    /// the workbook's score, or none if its row has no mark. Items not on
+    /// the tab are left alone. Returns how many items were scored.
+    @MainActor
+    @discardableResult
+    public static func apply(_ read: ReadScores, to submission: Submission) -> Int {
+        var scored = 0
+        for score in read.scores {
+            if let level = score.level {
+                let entered = level == .needsImprovement ? score.points : nil
+                if (try? submission.setScore(level, for: score.item, entered: entered)) != nil { scored += 1 }
+            } else {
+                submission.clearScore(for: score.item)
+            }
+        }
+        submission.updateStatus()
+        return scored
     }
 }
 

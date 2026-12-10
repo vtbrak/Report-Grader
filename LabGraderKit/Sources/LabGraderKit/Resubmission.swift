@@ -43,6 +43,7 @@ extension Submission {
             guard let item = score.item else { continue }
             let copy = ItemScore(level: score.level ?? .proficient, points: score.points)
             copy.levelRaw = score.levelRaw
+            copy.fromFirstRound = true
             copy.item = item
             copy.submission = self
             scores.append(copy)

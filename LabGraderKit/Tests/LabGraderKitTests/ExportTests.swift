@@ -223,6 +223,45 @@ struct StudentWorkbookTests {
         sheet.rowNumbers.first { Text.key(sheet.value(row: $0, column: 1) ?? "") == Text.key(item.text) }
     }
 
+    /// Scores written to a student's workbook can be read back, to rebuild
+    /// a lab's scores after the course file loses them.
+    @Test(.enabled(if: SampleFiles.exists(SampleFiles.rubricWorkbook)))
+    func scoresAreReadBackFromTheWorkbook() throws {
+        let setup = try makeSetup(tab: "Rubric - Lab 3 full")
+        let scored = try scoreEverything(setup)
+        setup.submission.isLate = true
+        let template = try #require(setup.course.rubricWorkbook)
+        let (data, _) = try StudentWorkbook.update(existing: nil, template: template, submission: setup.submission)
+        let before = setup.submission.scores.map { ($0.item!.uid, $0.levelRaw, $0.points) }.sorted { $0.0.uuidString < $1.0.uuidString }
+        let total = setup.submission.summary.earned
+
+        let read = try StudentWorkbook.readScores(workbook: data, template: template, lab: setup.lab, round: 1)
+        #expect(read.tabName == "Rubric - Lab 3 full" && read.unmatchedItems.isEmpty)
+        #expect(read.scoredCount == setup.submission.scores.count)
+        #expect(abs(read.total - total) < 0.001)
+
+        // Lost: every score cleared, then put back from the workbook.
+        for item in scored { setup.submission.clearScore(for: item) }
+        setup.submission.scores.forEach { setup.submission.clearScore(for: $0.item!) }
+        #expect(setup.submission.scores.isEmpty)
+        StudentWorkbook.apply(read, to: setup.submission)
+        let after = setup.submission.scores.map { ($0.item!.uid, $0.levelRaw, $0.points) }.sorted { $0.0.uuidString < $1.0.uuidString }
+        #expect(after.map(\.0) == before.map(\.0) && after.map(\.1) == before.map(\.1) && after.map(\.2) == before.map(\.2))
+        #expect(setup.submission.scores.allSatisfy { !$0.fromFirstRound })
+
+        // A workbook without the round's tab says so.
+        #expect(throws: StudentWorkbookError.missingTab("Rubric - Lab 3 full Resubmit")) {
+            try StudentWorkbook.readScores(workbook: data, template: template, lab: setup.lab, round: 2)
+        }
+        // An item cleared in the workbook (no mark) is cleared in the app.
+        let blank = try StudentWorkbook.update(existing: data, template: template, submission: {
+            setup.submission.clearScore(for: scored[2]); return setup.submission }()).0
+        try setup.submission.setScore(.proficient, for: scored[2])
+        StudentWorkbook.apply(try StudentWorkbook.readScores(workbook: blank, template: template, lab: setup.lab, round: 1),
+                              to: setup.submission)
+        #expect(setup.submission.score(for: scored[2]) == nil)
+    }
+
     @Test(.enabled(if: SampleFiles.exists(SampleFiles.rubricWorkbook)))
     func fillsTheLabTabAndLeavesTheRest() throws {
         let setup = try makeSetup(tab: "Rubric - Lab 3 full")

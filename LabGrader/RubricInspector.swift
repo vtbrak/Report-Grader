@@ -179,7 +179,9 @@ struct RubricScoringList: View {
     }
 
     /// Scored items are gray and items still to score are white, so the
-    /// ones left stand out. The selected item gets a light accent tint and
+    /// ones left stand out. On a resubmission, a score copied from the first
+    /// submission that's below the top score is light orange until it's
+    /// set again, to show what to review. The selected item gets a light accent tint and
     /// edge, in place of the list's blue selection. Headings keep the
     /// list's own background.
     @ViewBuilder
@@ -190,7 +192,11 @@ struct RubricScoringList: View {
             let done = score != nil && (item.isCheckOnly || editingPoints != item.persistentModelID)
             ZStack {
                 Color(nsColor: .textBackgroundColor)
-                if done { Color.primary.opacity(0.10) }
+                if done && score?.needsReview == true {
+                    Self.reviewColor
+                } else if done {
+                    Color.primary.opacity(0.10)
+                }
                 if isSelected {
                     Color.accentColor.opacity(0.15)
                     RoundedRectangle(cornerRadius: 4)
@@ -205,12 +211,16 @@ struct RubricScoringList: View {
     /// list's own line.
     static let itemLineOpacity = 0.25
 
+    /// The light orange behind resubmission scores to review.
+    static let reviewColor = Color.orange.opacity(0.22)
+
     /// Each scored item's score, as plain values.
     private func currentScores() -> [PersistentIdentifier: ScoreValue] {
         var table: [PersistentIdentifier: ScoreValue] = [:]
         for score in shown?.scores ?? [] {
             guard let item = score.item else { continue }
-            table[item.persistentModelID] = ScoreValue(level: score.level, points: score.points)
+            table[item.persistentModelID] = ScoreValue(level: score.level, points: score.points,
+                                                       needsReview: shown?.needsReview(item) ?? false)
         }
         return table
     }
@@ -387,6 +397,8 @@ struct RubricScoringList: View {
 struct ScoreValue: Equatable {
     var level: RubricLevel?
     var points: Double
+    /// Copied from the first submission and below the top score.
+    var needsReview = false
 }
 
 /// One scored item: its text, the points it got, and the level buttons.
