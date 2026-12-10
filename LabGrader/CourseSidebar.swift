@@ -272,6 +272,7 @@ struct SidebarComments: View {
                         }
                     }
                     .help("Comments you starred. Right-click a comment to add or remove it.")
+                    .selectionDisabled()
                 }
                 ForEach(course.orderedCommentSections) { section in
                     let inSection = comments
@@ -292,6 +293,8 @@ struct SidebarComments: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
+                        // Opening or closing a section leaves the student selected.
+                        .selectionDisabled()
                     }
                 }
                 let unsorted = comments.filter { $0.section == nil }
@@ -299,6 +302,7 @@ struct SidebarComments: View {
                     DisclosureGroup("Other") {
                         ForEach(unsorted) { SidebarCommentRow(comment: $0) }
                     }
+                    .selectionDisabled()
                 }
             }
         } header: {

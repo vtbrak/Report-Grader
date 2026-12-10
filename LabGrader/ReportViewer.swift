@@ -155,6 +155,10 @@ final class GradingPDFView: PDFView {
 
     func showDocument(_ document: PDFDocument?) {
         popover?.close()
+        // Drop the old report's selected text first: PDFKit scrolls while it
+        // takes in the new document, and the selection's pages would belong
+        // to a document that's no longer showing.
+        clearSelection()
         selectionButton.isHidden = true
         self.document = document
         autoScales = true
@@ -215,7 +219,8 @@ final class GradingPDFView: PDFView {
         let pressed = NSEvent.pressedMouseButtons & 1 != 0
         guard !pressed, popover == nil || popover?.isShown == false,
               let selection = currentSelection, !(selection.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let line = selection.selectionsByLine().last, let page = line.pages.last else {
+              let line = selection.selectionsByLine().last, let page = line.pages.last,
+              let document, page.document === document, document.index(for: page) != NSNotFound else {
             selectionButton.isHidden = true
             return
         }
