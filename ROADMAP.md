@@ -1074,11 +1074,26 @@ Checks:
      - The new "copied from" field fits existing course files; a test
        checks that older courses still open.
   - Each step is checked in a test copy of the app on the Sample Course.
-  - Side-by-side viewing is left out for now and can be added later.
+  - Side-by-side viewing is not part of this build; it's under Later
+    ideas as a maybe-later option.
 
 ## Later ideas (optional)
 
 - Accept Word (.docx) submissions by converting them to PDF on import.
+- **Side-by-side draft and resubmission** (maybe later; build only when
+  asked). Another way to see the draft comments while grading a
+  resubmission, beside the single view's dashed outlines. It would use
+  the comparison engine from "Compare a resubmission with its draft".
+  - The draft shows on the left with your draft comments beside it, as
+    in the first round. Each comment has a mark for what happened to
+    its words: **Unchanged** (gray), **Revised** (coral) or **Removed**
+    (red). An unchanged mark hints the student may have skipped that
+    comment.
+  - Clicking a draft comment outlines the matching passage on the
+    resubmission (right) in blue and scrolls to it. If the passage was
+    removed, it scrolls to the deletion marker.
+  - New comments are placed on the right only, the same way as now.
+  - Nothing from this view goes into the feedback PDFs.
 
 Dropped on 2026-12-03: comparing a student's Lab 1 and Lab 3 feedback.
 
