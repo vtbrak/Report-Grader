@@ -979,10 +979,31 @@ Checks:
   - *Checked:* in a separate test copy of the app on the Sample Course:
     Angela's report scrolled to page 3, then Carol's, then back to
     Angela's at the same text on page 3; Carol's opened at the top.
+- **Text selection no longer gets stuck** (2026-12-10): after going from
+  a long report to a shorter one, PDFKit could keep the long report's
+  page number, a page the shorter report doesn't have. Its zoom could
+  stay from the old report too. Text then couldn't be highlighted
+  (scrolling still worked) until the app was restarted. It happened most
+  when the switch was made while Lab Grader wasn't the front app. Each
+  report now starts PDFKit on its own first page (or on the page you
+  left it at), and a click on the report puts a stuck page number right
+  first, without moving the report.
+  - *Checked:* found in the user's course (a 9-page report with PDFKit on
+    page 12), and made to happen in a test copy on the Sample Course by
+    going from Angela's 7-page report, scrolled to the end, to Bob's
+    shorter one. With the fix PDFKit is on Bob's page 1.
 
 ## For the next update
 
-Nothing waiting.
+- **Faster switching between reports.** Find what makes going from one
+  student's report to the next slow, using timings on the Sample Course
+  rather than guesses, and speed up the slow parts. Places to look:
+  reading the PDF from the course store each time, laying out comments
+  and widening the pages, the rubric panel redrawing, and the sidebar
+  recounting scores. One possible fix is to keep the last few reports
+  loaded and get the next student's ready in the background. Done when
+  switching feels instant on a 10+ page report, and the before and after
+  times are written here.
 
 ## Later ideas (optional)
 

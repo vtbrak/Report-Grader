@@ -175,6 +175,8 @@ final class GradingPDFView: PDFView {
         guard let page = document?.page(at: spot.pageIndex),
               let scrollView, let documentView else { return }
         layoutSubtreeIfNeeded()
+        // Go to the page first, so PDFKit tracks the page it's showing.
+        go(to: page)
         let clipView = scrollView.contentView
         let top = CGPoint(x: bounds.midX, y: isFlipped ? bounds.minY + 1 : bounds.maxY - 1)
         let now = documentView.convert(top, from: self)
@@ -185,6 +187,16 @@ final class GradingPDFView: PDFView {
         scrollView.reflectScrolledClipView(clipView)
     }
 
+    /// Puts PDFKit's page tracking right if it points at a page the report
+    /// doesn't have (it then has no current page, and text can't be
+    /// selected), without moving the report.
+    func repairPageTracking() {
+        guard let document, document.pageCount > 0, currentPage == nil else { return }
+        let spot = scrollSpot
+        if let page = document.page(at: spot?.pageIndex ?? 0) { go(to: page) }
+        if let spot { scroll(to: spot) }
+    }
+
     func showDocument(_ document: PDFDocument?, at spot: ScrollSpot? = nil) {
         popover?.close()
         // Drop the old report's selected text first: PDFKit scrolls while it
@@ -193,6 +205,10 @@ final class GradingPDFView: PDFView {
         clearSelection()
         selectionButton.isHidden = true
         self.document = document
+        // Start PDFKit on the new report's first page. Left to itself it can
+        // keep the last report's page number, and when the new report is
+        // shorter, that page doesn't exist: no text can be selected.
+        if let first = document?.page(at: 0) { go(to: first) }
         autoScales = true
         watchScrolling()
         // Lay out again, which also puts the comment layer back on top of
@@ -204,6 +220,7 @@ final class GradingPDFView: PDFView {
         DispatchQueue.main.async { [weak self] in
             guard let self, self.document === document else { return }
             if let spot { self.scroll(to: spot) }
+            self.repairPageTracking()
             // PDFKit can report the old report's page while it switches.
             if let page = self.page(for: CGPoint(x: self.bounds.midX, y: self.bounds.midY), nearest: true), let index = self.controller.pageIndex(of: page), self.controller.pageIndex != index {
                 self.controller.pageIndex = index
@@ -237,6 +254,7 @@ final class GradingPDFView: PDFView {
     // MARK: Typing a comment
 
     override func mouseDown(with event: NSEvent) {
+        repairPageTracking()
         // Double-click: type a comment there, on the sentence or as a pin.
         if event.clickCount == 2, document != nil {
             let point = convert(event.locationInWindow, from: nil)
