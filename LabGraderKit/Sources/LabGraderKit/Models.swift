@@ -480,6 +480,9 @@ public final class Annotation {
     public var pinX: Double = 0
     public var pinY: Double = 0
     public var createdAt: Date
+    /// For a comment copied from the draft onto the resubmission: the uid
+    /// of the draft comment it came from. Nil for one placed by hand.
+    public var copiedFrom: UUID?
     public var submission: Submission?
     public var bankComment: BankComment?
 

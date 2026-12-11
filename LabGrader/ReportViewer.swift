@@ -228,6 +228,13 @@ final class GradingPDFView: PDFView {
         }
     }
 
+    /// Scrolls so a rectangle on a page is in view, a little below the top.
+    func reveal(_ rect: CGRect, onPage index: Int) {
+        guard let page = document?.page(at: index) else { return }
+        go(to: rect.insetBy(dx: -40, dy: -120), on: page)
+        overlay.needsDisplay = true
+    }
+
     func pagesResized() {
         layoutDocumentView()
         overlay.needsDisplay = true
@@ -553,16 +560,182 @@ final class CommentOverlayView: NSView {
             context.saveGState()
             context.concatenate(transform)
             context.clip(to: page.bounds(for: pdfView.displayBox))
+            let scale = max(transform.a, 0.01)
+            let marks = controller.showsChanges ? controller.comparison?.pages[index] : nil
+            if let marks { drawChangeTint(marks, in: context) }
             if let layout = controller.layout {
                 CommentDrawing.draw(page: index, layout: layout, in: context,
                                     options: .init(selected: controller.selectedID))
             }
-            let scale = max(transform.a, 0.01)
+            if let marks { drawChangeMarks(marks, onPage: index, scale: scale, in: context) }
+            if controller.showsDraftComments { drawDraftOutlines(onPage: index, scale: scale, in: context) }
             drawHandles(onPage: index, scale: scale, in: context)
             drawDropPreview(onPage: index, scale: scale, in: context)
             context.restoreGState()
         }
         drawNoteButtons()
+        drawTip()
+    }
+
+    // MARK: Changes since the draft
+
+    /// Added words: a coral underline, with a faint tint.
+    static let addedColor = NSColor(srgbRed: 0.98, green: 0.42, blue: 0.33, alpha: 1)
+
+    private func drawChangeTint(_ marks: ResubmissionComparison.PageMarks, in context: CGContext) {
+        context.saveGState()
+        context.setFillColor(Self.addedColor.withAlphaComponent(0.13).cgColor)
+        for rect in marks.added { context.fill(rect.cgRect) }
+        context.restoreGState()
+    }
+
+    private func drawChangeMarks(_ marks: ResubmissionComparison.PageMarks, onPage index: Int, scale: CGFloat,
+                                 in context: CGContext) {
+        guard let controller else { return }
+        context.saveGState()
+        // Underlines under added words.
+        context.setStrokeColor(Self.addedColor.withAlphaComponent(0.9).cgColor)
+        context.setLineWidth(max(1.2 / scale, 0.8))
+        for rect in marks.added {
+            let y = rect.y + 0.6
+            context.move(to: CGPoint(x: rect.x, y: y))
+            context.addLine(to: CGPoint(x: rect.x + rect.width, y: y))
+        }
+        context.strokePath()
+        // Markers where words were deleted.
+        context.setFillColor(NSColor.systemRed.cgColor)
+        for deletion in marks.deletions {
+            let marker = deletion.marker.cgRect
+            context.fill(marker.insetBy(dx: -0.25, dy: -1))
+            let cap = CGRect(x: marker.midX - 2, y: marker.maxY, width: 4, height: 1.2)
+            context.fill(cap)
+            context.fill(cap.offsetBy(dx: 0, dy: -marker.height - 1.2))
+        }
+        // A bar in the left margin by each changed line.
+        if let left = controller.textColumn?.lowerBound {
+            context.setFillColor(Self.addedColor.withAlphaComponent(0.75).cgColor)
+            for line in marks.changedLines {
+                context.fill(CGRect(x: left - 14, y: line.lowerBound, width: 2.5, height: line.upperBound - line.lowerBound))
+            }
+        }
+        // The change stepped to last.
+        if let current = controller.changeIndex, let stop = controller.comparison?.stops[safe: current], stop.page == index {
+            context.setStrokeColor(NSColor.controlAccentColor.cgColor)
+            context.setLineWidth(1.5 / scale)
+            context.stroke(stop.rect.cgRect.insetBy(dx: -3, dy: -2))
+        }
+        context.restoreGState()
+    }
+
+    /// Dashed gray outlines where the draft's comments were. Never filled,
+    /// so they can't be mistaken for comments placed on this report.
+    private func drawDraftOutlines(onPage index: Int, scale: CGFloat, in context: CGContext) {
+        guard let comparison = controller?.comparison else { return }
+        let copied = Set(controller?.annotations.compactMap(\.copiedFrom) ?? [])
+        context.saveGState()
+        context.setLineWidth(max(1 / scale, 0.7))
+        context.setLineDash(phase: 0, lengths: [3, 2])
+        for comment in comparison.draftComments.values where comment.page == index && !copied.contains(comment.id) {
+            let hovered = hoveredDraftID == comment.id
+            context.setStrokeColor(NSColor(white: hovered ? 0.25 : 0.45, alpha: 0.95).cgColor)
+            for rect in comment.outline {
+                let path = CGPath(roundedRect: rect.cgRect.insetBy(dx: -1.5, dy: -1.5), cornerWidth: 2, cornerHeight: 2,
+                                  transform: nil)
+                context.addPath(path)
+            }
+            context.strokePath()
+        }
+        context.restoreGState()
+    }
+
+    /// The draft comment under the pointer, which shows a tip.
+    private var hoveredDraftID: UUID? {
+        didSet { if hoveredDraftID != oldValue { needsDisplay = true } }
+    }
+    /// The deletion marker under the pointer: its page and position in the
+    /// page's list.
+    private var hoveredDeletion: (page: Int, index: Int)? {
+        didSet { if hoveredDeletion?.page != oldValue?.page || hoveredDeletion?.index != oldValue?.index { needsDisplay = true } }
+    }
+
+    /// The draft comment outline or deletion marker at a point in the PDF
+    /// view's coordinates.
+    private func comparisonHit(at point: CGPoint) -> (draft: UUID?, deletion: (page: Int, index: Int)?) {
+        guard let pdfView, let controller, let comparison = controller.comparison,
+              let (page, pagePoint) = pdfView.pagePoint(at: point),
+              let index = controller.pageIndex(of: page) else { return (nil, nil) }
+        let slack = 3 / max(pdfView.scaleFactor, 0.01)
+        if controller.showsChanges, let deletions = comparison.pages[index]?.deletions {
+            for (position, deletion) in deletions.enumerated()
+            where deletion.marker.cgRect.insetBy(dx: -slack, dy: -slack).contains(pagePoint) {
+                return (nil, (index, position))
+            }
+        }
+        if controller.showsDraftComments {
+            let copied = Set(controller.annotations.compactMap(\.copiedFrom))
+            for comment in comparison.draftComments.values where comment.page == index && !copied.contains(comment.id) {
+                if comment.outline.contains(where: { $0.cgRect.insetBy(dx: -slack, dy: -slack).contains(pagePoint) }) {
+                    return (comment.id, nil)
+                }
+            }
+        }
+        return (nil, nil)
+    }
+
+    /// A tip by the draft comment or deletion marker under the pointer.
+    private func drawTip() {
+        guard let pdfView, let controller, let comparison = controller.comparison else { return }
+        var text: String?
+        var anchor: CGRect?
+        var page: Int?
+        if let id = hoveredDraftID, let placed = comparison.draftComments[id],
+           let original = controller.submission?.draft?.annotations.first(where: { $0.uid == id }) {
+            let fate = switch placed.fate {
+            case .unchanged: "its text is unchanged"
+            case .revised: "its text was revised"
+            case .removed: "its text was removed"
+            }
+            var body = original.text
+            if !original.note.isEmpty { body += "\n" + original.note }
+            text = "Draft comment (\(fate)):\n" + body
+            anchor = placed.outline.map(\.cgRect).reduce(CGRect.null) { $0.union($1) }
+            page = placed.page
+        } else if let hovered = hoveredDeletion,
+                  let deletion = comparison.pages[hovered.page]?.deletions[safe: hovered.index] {
+            let words = deletion.text.count > 300 ? String(deletion.text.prefix(300)) + "…" : deletion.text
+            text = "Deleted: " + words
+            anchor = deletion.marker.cgRect
+            page = hovered.page
+        }
+        guard let text, let anchor, let page, let pdfPage = pdfView.document?.page(at: page) else { return }
+        let rect = convert(anchor.applying(pdfView.transform(for: pdfPage)), from: pdfView)
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 12),
+            .foregroundColor: NSColor.labelColor,
+        ]
+        let string = NSAttributedString(string: text, attributes: attributes)
+        let size = string.boundingRect(with: CGSize(width: 320, height: 400),
+                                       options: [.usesLineFragmentOrigin, .usesFontLeading]).size
+        let padding: CGFloat = 8
+        var box = CGRect(x: rect.minX, y: 0, width: ceil(size.width) + 2 * padding, height: ceil(size.height) + 2 * padding)
+        // Below the outline, or above it if there's no room below.
+        let below = isFlipped ? rect.maxY + 6 : rect.minY - box.height - 6
+        let above = isFlipped ? rect.minY - box.height - 6 : rect.maxY + 6
+        box.origin.y = below
+        if box.minY < bounds.minY || box.maxY > bounds.maxY { box.origin.y = above }
+        box.origin.x = min(max(box.minX, bounds.minX + 4), bounds.maxX - box.width - 4)
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowBlurRadius = 4
+        shadow.shadowOffset = NSSize(width: 0, height: -1)
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.25)
+        shadow.set()
+        NSColor.windowBackgroundColor.setFill()
+        NSBezierPath(roundedRect: box, xRadius: 6, yRadius: 6).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        NSColor.separatorColor.setStroke()
+        NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6).stroke()
+        string.draw(with: box.insetBy(dx: padding, dy: padding), options: [.usesLineFragmentOrigin, .usesFontLeading])
     }
 
     // MARK: Note buttons
@@ -618,15 +791,25 @@ final class CommentOverlayView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         guard let pdfView else { return }
-        switch hit(at: pdfView.convert(event.locationInWindow, from: nil)) {
-        case .box(let id)?, .pin(let id)?, .note(let id)?: hoveredID = id
+        let point = pdfView.convert(event.locationInWindow, from: nil)
+        switch hit(at: point) {
+        case .box(let id)?, .pin(let id)?, .note(let id)?:
+            hoveredID = id
+            hoveredDraftID = nil
+            hoveredDeletion = nil
         case .handle?: break
-        case nil: hoveredID = nil
+        case nil:
+            hoveredID = nil
+            let under = comparisonHit(at: point)
+            hoveredDraftID = under.draft
+            hoveredDeletion = under.deletion
         }
     }
 
     override func mouseExited(with event: NSEvent) {
         hoveredID = nil
+        hoveredDraftID = nil
+        hoveredDeletion = nil
     }
 
     private var redrawTries = 0

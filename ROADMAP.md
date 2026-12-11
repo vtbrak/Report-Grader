@@ -1016,66 +1016,53 @@ Checks:
     selected for each student, reports still reopen where you left them,
     and text can still be selected and commented. 149 kit tests pass.
 
+- **Compare a resubmission with its draft** (2026-12-11): in the
+  Resubmission round, the bar under the report has two new buttons.
+  - **Changes** (View ▸ Show Changes Since Draft, ⌥⌘J): added words are
+    underlined with a faint coral tint, a red marker sits where words
+    were deleted (pointing at it shows the deleted words), and a thin
+    bar in the left margin marks each changed line. Up and down buttons
+    (⌥⌘↑ / ⌥⌘↓) step through the changes, with "Change 3 of 55".
+  - **Draft Comments** (⌥⌘D): a dashed gray outline shows where each
+    draft comment was. Pointing at one shows the comment and whether its
+    text was unchanged, revised or removed. The outline goes away once
+    that comment is copied.
+  - **Copy one student's draft comments**: Grading ▸ Copy Draft Comments
+    to Resubmission, or the student's "…" menu. Unchanged text gets the
+    comment on the same words, revised text on the new wording, removed
+    text as a pin at the deletion marker. The text, note and comment-bank
+    link are kept. A copy remembers its draft comment, so nothing is
+    copied twice. One Undo takes it back.
+  - **Copy for the whole lab**: Course Settings ▸ Labs ▸ Copy Draft
+    Comments… lists the students with their draft comment and copied
+    counts. Students who resubmitted and have comments left to copy start
+    checked; students who didn't resubmit can't be checked. Afterward a
+    summary such as "Copied 30 comments for 4 students: 23 on the same
+    words, 6 on revised text, 1 as a pin where the text was removed."
+    The whole copy is one Undo step.
+  - Comment Statistics has a **Copied Forward** column (Times Used is
+    still the total), and the summary line splits hand-placed comments
+    from copies.
+  - Scanned reports, with no text to compare, get a short note instead
+    of marks. The toolbar was too full for the two buttons, so they sit
+    in the bar under the report, and Show Changes uses ⌥⌘J because ⌥⌘C
+    is the Mac's Copy Style shortcut.
+  - The comparison runs in the background and takes 15–90 ms per
+    student on the Sample Course's Lab 2 reports.
+  - *Checked:* 168 kit tests pass (19 new: the Sample Course drafts and
+    finals, hyphenated words, a moved paragraph, a full rewrite, a
+    scanned PDF, an 18-page comparison, copying each kind, copying
+    twice, Undo, statistics, and older course files opening). In a
+    separate test copy of the app on a practice course with 7 Lab 2
+    students: the marks, outlines and both tips; stepping through
+    changes; copying for one student (Steve: 10 on the same words;
+    Carol: 7 the same, 3 revised) and Undo; the lab-wide sheet (Carol
+    shown as all copied, Gino and Sarah as didn't resubmit, 4 checked),
+    its summary and its single Undo; and Comment Statistics.
+
 ## For the next update
 
-- **Compare a resubmission with its draft.** In the Resubmission round,
-  show what the student changed since the draft, show where the draft
-  comments were, and copy the draft comments onto the resubmission.
-  Planned on 2026-12-11; nothing is built yet.
-  1. **Comparison engine** (shared code). Reads the words of both
-     reports, ignoring spacing, hyphens at line ends and quote styles,
-     then finds what was added and deleted and what happened to each
-     draft comment's text: unchanged, revised or removed. Tests cover
-     the Sample Course drafts and finals, hyphenated words, a moved
-     paragraph, a fully rewritten report, a scanned PDF, and speed on a
-     10-page report.
-  2. **Show changes** (toolbar button, View menu and a shortcut):
-     - added words are underlined with a faint coral tint;
-     - a red marker sits where words were deleted;
-     - a thin bar in the left margin marks each changed line;
-     - up and down buttons jump to the previous or next change.
-  3. **Draft comment outlines** (their own button). A dashed gray
-     outline shows where each draft comment was: on the matching words,
-     or around the deletion marker if the text was removed. Pointing at
-     an outline shows the original comment and whether its text was
-     unchanged, revised or removed.
-  4. **Copy draft comments forward, one student** (the student's "…"
-     menu and the Grading menu, in the Resubmission round):
-     - unchanged text: the comment goes on the same words;
-     - revised text: it goes on the new wording that replaced the old;
-     - removed text: it becomes a pin at the deletion marker;
-     - the comment's text, note, color and comment-bank link are kept,
-       and the draft keeps its own comments;
-     - a copied comment remembers which draft comment it came from, so
-       running it twice doesn't copy a comment again, and its outline
-       disappears;
-     - Undo takes it back.
-     Copied comments are ordinary comments, so they appear in the
-     resubmission's feedback PDF. Steps 2 and 3 never appear in exports.
-     Tests cover unchanged, revised and removed text, running it twice,
-     and Undo.
-  5. **Copy for the whole lab, and statistics.**
-     - A **Copy Draft Comments…** button in Course Settings ▸ Labs, next
-       to Manage Reports and Import Scores. It opens a list of the lab's
-       students:
-       - Each row shows how many draft comments the student has and how
-         many are already copied.
-       - Students with draft comments and a resubmitted report start
-         checked. Students who didn't resubmit are skipped.
-       - Select All, Select Group and Select None buttons, then "Copy for
-         N students".
-       - The copy is one Undo step and never copies a comment twice.
-       - Afterward a summary appears, such as "Copied 41 comments for 6
-         students: 30 on the same words, 8 on revised text, 3 as pins
-         where the text was removed."
-     - Comment Statistics keeps **Times Used** as the total and adds a
-       **Copied forward** column; the summary line above the table
-       splits them out the same way.
-     - The new "copied from" field fits existing course files; a test
-       checks that older courses still open.
-  - Each step is checked in a test copy of the app on the Sample Course.
-  - Side-by-side viewing is not part of this build; it's under Later
-    ideas as a maybe-later option.
+Nothing planned yet.
 
 ## Later ideas (optional)
 

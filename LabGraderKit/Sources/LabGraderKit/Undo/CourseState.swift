@@ -82,6 +82,7 @@ public struct CourseState: Equatable, Sendable {
         var rangeLocation, rangeLength: Int
         var pinX, pinY: Double
         var createdAt: Date
+        var copiedFrom: UUID?
         var submission, bankComment: UUID?
     }
 
@@ -218,7 +219,7 @@ public struct CourseState: Equatable, Sendable {
             quotedText: annotation.quotedText, text: annotation.text, note: annotation.note,
             rangeLocation: annotation.rangeLocation, rangeLength: annotation.rangeLength,
             pinX: annotation.pinX, pinY: annotation.pinY, createdAt: annotation.createdAt,
-            submission: annotation.submission?.uid, bankComment: annotation.bankComment?.uid)
+            copiedFrom: annotation.copiedFrom, submission: annotation.submission?.uid, bankComment: annotation.bankComment?.uid)
     }
 
     @MainActor
@@ -476,6 +477,7 @@ public struct CourseState: Equatable, Sendable {
             set(annotation, \.pinX, record.pinX)
             set(annotation, \.pinY, record.pinY)
             set(annotation, \.createdAt, record.createdAt)
+            set(annotation, \.copiedFrom, record.copiedFrom)
             link(annotation, \.submission, to: record.submission.flatMap { live.submissions[$0] }, in: \Submission.annotations)
             link(annotation, \.bankComment, to: record.bankComment.flatMap { live.comments[$0] }, in: \BankComment.annotations)
         }

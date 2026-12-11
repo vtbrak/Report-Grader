@@ -81,6 +81,7 @@ struct LabsSettings: View {
     @State private var managing: Lab?
     /// The lab whose scores are being imported from the student workbooks.
     @State private var importingScores: Lab?
+    @State private var copyingDraftComments: Lab?
 
     private var labs: [Lab] { course.orderedLabs }
 
@@ -110,6 +111,9 @@ struct LabsSettings: View {
                 Button("Import Scores…") { importingScores = labs.first { $0.persistentModelID == selection } }
                     .disabled(selection == nil)
                     .help("Put the lab's rubric scores back from the students' rubric workbooks, if scores were lost.")
+                Button("Copy Draft Comments…") { copyingDraftComments = labs.first { $0.persistentModelID == selection } }
+                    .disabled(labs.first { $0.persistentModelID == selection }?.hasResubmission != true)
+                    .help("Copy the comments on students' drafts onto their resubmissions, for several students at once. For labs with a resubmission.")
             }
 
             Text("“Short name” is how the comment list refers to the lab, such as “Lab 3” or “IP”. Drag labs to reorder them. Duplicate copies a lab's rubric and comments, but not its grades.")
@@ -122,6 +126,9 @@ struct LabsSettings: View {
         }
         .sheet(item: $importingScores) { lab in
             ImportScoresSheet(course: course, lab: lab)
+        }
+        .sheet(item: $copyingDraftComments) { lab in
+            CopyDraftCommentsSheet(course: course, lab: lab)
         }
         .confirmationDialog("Delete “\(pendingDelete?.name ?? "")” and its grades?",
                             isPresented: Binding(get: { pendingDelete != nil },

@@ -107,6 +107,14 @@ struct CommentStatisticsSheet: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .width(min: 70, ideal: 80, max: 90)
+            TableColumn("Copied Forward", value: \.copied) { row in
+                Text(row.copied == 0 ? "–" : "\(row.copied)")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .help("Of the times used, how many were copied from a draft onto a resubmission")
+            }
+            .width(min: 90, ideal: 100, max: 110)
             TableColumn("Reports", value: \.reports) { row in
                 ShareBar(reports: row.reports, share: stats.share(of: row))
             }
@@ -130,7 +138,15 @@ struct CommentStatisticsSheet: View {
         if stats.ownCount > 0 {
             text += ", including \(stats.ownCount) you wrote yourself (not counted below)"
         }
-        return text + ". “Reports” is how many reports got the comment at least once."
+        if stats.copiedCount > 0 {
+            let byHand = stats.placedCount - stats.copiedCount
+            text += byHand == 0 ? ". All were copied forward from drafts"
+                : ". \(byHand) placed by hand and \(stats.copiedCount) copied forward from drafts"
+            if stats.ownCopiedCount > 0 {
+                text += " (\(stats.ownCopiedCount) of the copies are comments you wrote yourself)"
+            }
+        }
+        return text + ". “Times Used” includes copies; “Reports” is how many reports got the comment at least once."
     }
 
     private func reportsText(_ count: Int) -> String { "\(count) \(count == 1 ? "report" : "reports")" }

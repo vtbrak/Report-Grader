@@ -491,6 +491,8 @@ struct CourseEditor: View {
             if let submission, submission.pdfData != nil { pendingFileChange = .deleteReport(submission) }
         case .deleteFile(let file):
             if let submission { pendingFileChange = .deleteFile(submission, file) }
+        case .copyDraftComments:
+            if let submission { report.copyDraftComments(to: submission) }
         case .setHandIn(let kind, let handedIn):
             // Only the mark: the rubric item is scored by hand.
             history.perform(handedIn ? "Mark \(kind.title) Handed In" : "Mark \(kind.title) Missing",
@@ -582,6 +584,7 @@ struct CourseEditor: View {
         let report = self.report
         let canAddReport = selectedStudent != nil && selectedLab != nil && selectedSubmission?.pdfData == nil
         let submission = selectedSubmission
+        let canCompare = hasReport && submission?.canCompareWithDraft == true
         let history = self.history
         let toggleDone: (() -> Void)? = submission.flatMap { submission in
             guard submission.status == .done || submission.canMarkDone else { return nil }
@@ -619,7 +622,15 @@ struct CourseEditor: View {
             importRoster: { startImport(.roster) },
             importSubmissions: { startImport(.submissions) },
             toggleDone: toggleDone,
-            isDone: submission?.status == .done)
+            isDone: submission?.status == .done,
+            toggleChanges: canCompare ? { report.showsChanges.toggle() } : nil,
+            showsChanges: report.showsChanges,
+            toggleDraftComments: canCompare ? { report.showsDraftComments.toggle() } : nil,
+            showsDraftComments: report.showsDraftComments,
+            nextChange: canCompare && report.showsChanges && report.changeCount > 0 ? { report.goToChange(1) } : nil,
+            previousChange: canCompare && report.showsChanges && report.changeCount > 0 ? { report.goToChange(-1) } : nil,
+            copyDraftComments: canCompare && submission?.draftCommentsToCopy.isEmpty == false
+                ? { report.copyDraftComments() } : nil)
     }
 
     // MARK: Backups

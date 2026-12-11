@@ -30,6 +30,37 @@ final class ReportController {
     @ObservationIgnored private var pagesByReport: [UUID: ReportPages] = [:]
     @ObservationIgnored private var preparing: Set<UUID> = []
 
+    // Comparing a resubmission with its draft.
+
+    /// Marks what changed since the draft on a resubmission.
+    var showsChanges = UserDefaults.standard.bool(forKey: "showsChanges") {
+        didSet {
+            UserDefaults.standard.set(showsChanges, forKey: "showsChanges")
+            changeIndex = nil
+            updateComparison()
+            view?.commentsChanged()
+        }
+    }
+    /// Outlines where the draft's comments were on a resubmission.
+    var showsDraftComments = UserDefaults.standard.bool(forKey: "showsDraftComments") {
+        didSet {
+            UserDefaults.standard.set(showsDraftComments, forKey: "showsDraftComments")
+            updateComparison()
+            view?.commentsChanged()
+        }
+    }
+    /// The comparison for the resubmission showing, once it's worked out.
+    private(set) var comparison: ResubmissionComparison?
+    /// Why the resubmission showing can't be compared, if it can't.
+    private(set) var comparisonProblem: String?
+    private(set) var isComparing = false
+    /// The change last stepped to with the next and previous change buttons.
+    private(set) var changeIndex: Int? {
+        didSet { if changeIndex != oldValue { view?.commentsChanged() } }
+    }
+    @ObservationIgnored private var comparisons: [String: Result<ResubmissionComparison, ResubmissionComparison.Problem>] = [:]
+    @ObservationIgnored private var comparing: Set<String> = []
+
     /// The selected comment on the report.
     var selectedID: UUID? {
         didSet { view?.commentsChanged() }
@@ -71,6 +102,8 @@ final class ReportController {
             // pages that change size while it's still taking them in.
             applyLayout()
             view?.showDocument(document, at: reportID.flatMap { scrollSpots[$0] })
+            changeIndex = nil
+            updateComparison()
             return
         }
         refresh()
@@ -96,6 +129,7 @@ final class ReportController {
     /// Lays the comments out again and redraws them, after any change.
     func refresh() {
         if applyLayout() { view?.pagesResized() }
+        updateComparison()
         view?.commentsChanged()
     }
 
@@ -143,6 +177,9 @@ final class ReportController {
 
     /// The report page as it was before widening.
     func originalBounds(ofPage index: Int) -> CGRect? { pages?.bounds[index] }
+
+    /// Where the report's lines of text start and end, across the page.
+    var textColumn: ClosedRange<CGFloat>? { pages?.textColumn }
 
     // MARK: Placing comments
 
@@ -370,6 +407,134 @@ final class ReportController {
             self?.hint = nil
         }
     }
+}
+
+// MARK: - Comparing with the draft
+
+extension ReportController {
+    /// Whether the report showing is a resubmission that can be compared
+    /// with its draft.
+    var canCompare: Bool { submission?.canCompareWithDraft == true }
+
+    /// Identifies a comparison: both reports, and the comments on the draft.
+    private func comparisonKey(for submission: Submission) -> String? {
+        guard submission.canCompareWithDraft, let draft = submission.draft,
+              let draftID = draft.reportID, let reportID = submission.reportID else { return nil }
+        var hasher = Hasher()
+        for input in draft.commentInputs { hasher.combine(input) }
+        return "\(draftID)-\(reportID)-\(hasher.finalize())"
+    }
+
+    /// Shows the comparison for the report showing, working it out in the
+    /// background the first time. Only done while changes or draft
+    /// comments are shown.
+    func updateComparison() {
+        guard let submission, showsChanges || showsDraftComments, let key = comparisonKey(for: submission) else {
+            if comparison != nil { comparison = nil }
+            if comparisonProblem != nil { comparisonProblem = nil }
+            if isComparing { isComparing = false }
+            return
+        }
+        if let known = comparisons[key] {
+            show(known)
+            return
+        }
+        comparison = nil
+        comparisonProblem = nil
+        isComparing = true
+        guard !comparing.contains(key) else { return }
+        Task {
+            let result = await self.comparison(for: submission)
+            guard let current = self.submission, self.comparisonKey(for: current) == key, let result else { return }
+            self.isComparing = false
+            self.show(result)
+        }
+    }
+
+    private func show(_ result: Result<ResubmissionComparison, ResubmissionComparison.Problem>) {
+        isComparing = false
+        switch result {
+        case .success(let comparison):
+            self.comparison = comparison
+            comparisonProblem = nil
+        case .failure(let problem):
+            comparison = nil
+            comparisonProblem = problem.message
+        }
+        view?.commentsChanged()
+    }
+
+    /// A resubmission compared with its draft, worked out off the main
+    /// thread and kept for next time. Nil if it has no draft report.
+    func comparison(for submission: Submission) async -> Result<ResubmissionComparison, ResubmissionComparison.Problem>? {
+        guard let key = comparisonKey(for: submission), let draft = submission.draft,
+              let draftData = draft.pdfData, let reportData = submission.pdfData else { return nil }
+        if let known = comparisons[key] { return known }
+        let inputs = draft.commentInputs
+        comparing.insert(key)
+        let result = await Task.detached(priority: .userInitiated) {
+            ResubmissionComparison.compare(draft: draftData, resubmission: reportData, comments: inputs)
+        }.value
+        comparing.remove(key)
+        comparisons[key] = result
+        return result
+    }
+
+    // MARK: Stepping through changes
+
+    var changeCount: Int { comparison?.stops.count ?? 0 }
+
+    /// Scrolls to the next change (1) or the previous one (-1), starting
+    /// from the part of the report in view.
+    func goToChange(_ step: Int) {
+        guard showsChanges, let stops = comparison?.stops, !stops.isEmpty else { return }
+        let index: Int
+        if let changeIndex {
+            index = min(max(changeIndex + step, 0), stops.count - 1)
+        } else if let spot = view?.scrollSpot {
+            // The first change below the top of the view, or the last above it.
+            let below = stops.firstIndex { $0.page > spot.pageIndex
+                || ($0.page == spot.pageIndex && $0.rect.y + $0.rect.height <= spot.pointOnPage.y + 1) }
+            index = step > 0 ? (below ?? stops.count - 1) : max((below ?? stops.count) - 1, 0)
+        } else {
+            index = step > 0 ? 0 : stops.count - 1
+        }
+        changeIndex = index
+        view?.reveal(stops[index].rect.cgRect, onPage: stops[index].page)
+    }
+
+    // MARK: Copying draft comments
+
+    /// Copies the draft's comments onto a resubmission (the one showing,
+    /// by default), and says what was done.
+    func copyDraftComments(to target: Submission? = nil) {
+        guard let submission = target ?? submission, submission.canCompareWithDraft else { return }
+        guard !submission.draftCommentsToCopy.isEmpty else {
+            showHint(submission.draft?.annotations.isEmpty == false
+                     ? "The draft's comments are already on this resubmission."
+                     : "The draft has no comments to copy.")
+            return
+        }
+        Task {
+            guard let result = await comparison(for: submission) else { return }
+            switch result {
+            case .failure(let problem):
+                showHint("Couldn’t copy the draft comments. \(problem.message)")
+            case .success(let comparison):
+                let copied = history.perform("Copy Draft Comments", scope: .report(of: submission)) {
+                    submission.copyDraftComments(using: comparison)
+                }
+                if submission === self.submission { refresh() }
+                showHint(copied.copied == 0
+                         ? "No draft comments could be placed."
+                         : "Copied \(copied.copied) draft \(copied.copied == 1 ? "comment" : "comments"): \(copied.breakdown).")
+            }
+        }
+    }
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
 extension PageRect {

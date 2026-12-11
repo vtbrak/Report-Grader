@@ -28,6 +28,16 @@ struct CourseActions {
     /// Marks the selected student's report done, or not done.
     var toggleDone: (() -> Void)?
     var isDone: Bool
+    /// On a resubmission: mark what changed since the draft, outline the
+    /// draft's comments, step through the changes, and copy the draft's
+    /// comments over.
+    var toggleChanges: (() -> Void)?
+    var showsChanges = false
+    var toggleDraftComments: (() -> Void)?
+    var showsDraftComments = false
+    var nextChange: (() -> Void)?
+    var previousChange: (() -> Void)?
+    var copyDraftComments: (() -> Void)?
 }
 
 extension FocusedValues {
@@ -76,6 +86,23 @@ struct LabGraderCommands: Commands {
                 .keyboardShortcut("r", modifiers: [.command, .option])
                 .disabled(actions == nil)
             Divider()
+            Button(actions?.showsChanges == true ? "Hide Changes Since Draft" : "Show Changes Since Draft") {
+                actions?.toggleChanges?()
+            }
+            .keyboardShortcut("j", modifiers: [.command, .option])
+            .disabled(actions?.toggleChanges == nil)
+            Button(actions?.showsDraftComments == true ? "Hide Draft Comments" : "Show Draft Comments") {
+                actions?.toggleDraftComments?()
+            }
+            .keyboardShortcut("d", modifiers: [.command, .option])
+            .disabled(actions?.toggleDraftComments == nil)
+            Button("Next Change") { actions?.nextChange?() }
+                .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                .disabled(actions?.nextChange == nil)
+            Button("Previous Change") { actions?.previousChange?() }
+                .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                .disabled(actions?.previousChange == nil)
+            Divider()
             Button("Zoom In") { actions?.zoomIn?() }
                 .keyboardShortcut("+", modifiers: .command)
                 .disabled(actions?.zoomIn == nil)
@@ -100,6 +127,8 @@ struct LabGraderCommands: Commands {
                 .disabled(actions?.addOwnComment == nil)
             Button("Add Report for This Student…") { actions?.addReport?() }
                 .disabled(actions?.addReport == nil)
+            Button("Copy Draft Comments to Resubmission") { actions?.copyDraftComments?() }
+                .disabled(actions?.copyDraftComments == nil)
             Button(actions?.isDone == true ? "Mark as Not Done" : "Mark as Done") { actions?.toggleDone?() }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
                 .disabled(actions?.toggleDone == nil)

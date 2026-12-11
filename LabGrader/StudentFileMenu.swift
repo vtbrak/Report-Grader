@@ -9,6 +9,8 @@ enum StudentFileAction {
     case deleteFile(SubmissionFile)
     /// Marks the data file or tracker as handed in or missing.
     case setHandIn(ExtraFile, Bool)
+    /// Copies the draft's comments onto the resubmission.
+    case copyDraftComments
 }
 
 /// The items in a student's right-click menu and "…" menu: add, replace,
@@ -28,6 +30,14 @@ struct StudentFileMenuItems: View {
                 Button("Delete Report…", role: .destructive) { perform(student, .deleteReport) }
             } else {
                 Button("Add Report…") { perform(student, .addReport) }
+            }
+            if let submission, submission.canCompareWithDraft, submission.draft?.annotations.isEmpty == false {
+                Divider()
+                let left = submission.draftCommentsToCopy.count
+                Button(left == 0 ? "Draft Comments Copied" : "Copy \(left) Draft \(left == 1 ? "Comment" : "Comments")") {
+                    perform(student, .copyDraftComments)
+                }
+                .disabled(left == 0)
             }
             if let files = submission?.orderedFiles, !files.isEmpty {
                 Divider()

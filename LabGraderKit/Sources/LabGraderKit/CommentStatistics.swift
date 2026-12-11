@@ -14,8 +14,12 @@ public struct CommentStatistics: Equatable, Sendable {
         public var section: String
         public var sectionOrder: Int
         public var isFavorite: Bool
-        /// Times it was placed, counting each placement.
+        /// Times it was placed, counting each placement, including copies
+        /// carried forward from drafts.
         public var uses: Int
+        /// Of those, how many were copied forward from a draft onto a
+        /// resubmission rather than placed by hand.
+        public var copied: Int = 0
         /// Reports it was placed on at least once.
         public var reports: Int
     }
@@ -30,6 +34,10 @@ public struct CommentStatistics: Equatable, Sendable {
     public var placedCount: Int
     /// Placed comments you wrote yourself instead of taking from the bank.
     public var ownCount: Int
+    /// Of the placed comments, how many were copied forward from drafts.
+    public var copiedCount: Int = 0
+    /// Of the comments you wrote yourself, how many were copied forward.
+    public var ownCopiedCount: Int = 0
 
     /// `round` is 1 for the first round, 2 for the resubmission, or nil for
     /// both together.
@@ -40,6 +48,9 @@ public struct CommentStatistics: Equatable, Sendable {
                 && (submission.reportID != nil || !submission.scores.isEmpty || !submission.annotations.isEmpty)
         }
         var uses: [UUID: Int] = [:]
+        var copies: [UUID: Int] = [:]
+        var copied = 0
+        var ownCopied = 0
         var reports: [UUID: Set<UUID>] = [:]
         var placedComments: [UUID: BankComment] = [:]
         var own = 0
@@ -47,11 +58,15 @@ public struct CommentStatistics: Equatable, Sendable {
         for submission in submissions {
             for annotation in submission.annotations {
                 placed += 1
+                let isCopy = annotation.copiedFrom != nil
+                if isCopy { copied += 1 }
                 guard let comment = annotation.bankComment else {
                     own += 1
+                    if isCopy { ownCopied += 1 }
                     continue
                 }
                 uses[comment.uid, default: 0] += 1
+                if isCopy { copies[comment.uid, default: 0] += 1 }
                 reports[comment.uid, default: []].insert(submission.uid)
                 placedComments[comment.uid] = comment
             }
@@ -65,7 +80,7 @@ public struct CommentStatistics: Equatable, Sendable {
             Row(id: comment.uid, title: comment.title, text: comment.text,
                 section: comment.section?.name ?? "Other", sectionOrder: comment.section?.sortOrder ?? .max,
                 isFavorite: comment.isFavorite, uses: uses[comment.uid] ?? 0,
-                reports: reports[comment.uid]?.count ?? 0)
+                copied: copies[comment.uid] ?? 0, reports: reports[comment.uid]?.count ?? 0)
         }
         .sorted { a, b in
             if a.uses != b.uses { return a.uses > b.uses }
@@ -75,6 +90,8 @@ public struct CommentStatistics: Equatable, Sendable {
         reportCount = submissions.count
         placedCount = placed
         ownCount = own
+        copiedCount = copied
+        ownCopiedCount = ownCopied
     }
 
     /// The share of the lab's reports a comment was placed on, from 0 to 1.

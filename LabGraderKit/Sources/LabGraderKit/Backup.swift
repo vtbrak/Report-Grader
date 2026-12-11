@@ -50,6 +50,8 @@ public struct CourseSnapshot: Codable, Equatable, Sendable {
         /// What the grader added under the comment, if anything.
         public var note: String?
         public var bankCommentTitle: String?
+        /// True for a comment copied forward from the draft.
+        public var copiedFromDraft: Bool?
     }
 
     public struct SubmissionSnapshot: Codable, Equatable, Sendable {
@@ -157,7 +159,8 @@ extension CourseSnapshot.SubmissionSnapshot {
             .map {
                 .init(pageIndex: $0.pageIndex, highlightRects: $0.highlightRects, quotedText: $0.quotedText,
                       text: $0.text, note: $0.note.isEmpty ? nil : $0.note,
-                      bankCommentTitle: $0.bankComment?.title)
+                      bankCommentTitle: $0.bankComment?.title,
+                      copiedFromDraft: $0.copiedFrom == nil ? nil : true)
             }
     }
 }

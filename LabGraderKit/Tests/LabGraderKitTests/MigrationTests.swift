@@ -31,9 +31,16 @@ struct MigrationTests {
             let submission = try #require(student.submission(for: lab))
             #expect(submission.annotations.first?.bankComment?.uid == comment.uid)
 
-            // The new field saves and reads back.
+            #expect(submission.annotations.first?.copiedFrom == nil)
+
+            // The new fields save and read back.
             comment.isFavorite = true
+            let copiedFrom = UUID()
+            submission.annotations.first?.copiedFrom = copiedFrom
             try context.save()
+            let reread = ModelContext(container)
+            let annotation = try #require(try reread.fetch(FetchDescriptor<Annotation>()).first)
+            #expect(annotation.copiedFrom == copiedFrom)
         }
     }
 }

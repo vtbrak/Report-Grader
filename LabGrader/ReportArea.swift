@@ -102,6 +102,12 @@ struct ReportStatusBar: View {
                 .monospacedDigit()
             Text(commentCount)
                 .foregroundStyle(.secondary)
+            if let submission, submission.round > 1, submission.lab?.hasResubmission == true {
+                ComparisonToggles(report: report)
+                if report.canCompare, report.showsChanges || report.showsDraftComments {
+                    ComparisonStatus(report: report)
+                }
+            }
             Spacer()
             if let submission, !submission.files.isEmpty {
                 SubmissionFilesMenu(submission: submission,
@@ -129,6 +135,72 @@ struct ReportStatusBar: View {
     private var commentCount: String {
         let count = report.annotations.count
         return count == 1 ? "1 comment" : "\(count) comments"
+    }
+}
+
+/// On a resubmission: mark what changed since the draft, and outline where
+/// the draft's comments were.
+struct ComparisonToggles: View {
+    var report: ReportController
+
+    var body: some View {
+        let note = report.canCompare ? "" : " Needs both the draft and the resubmission report."
+        HStack(spacing: 4) {
+            Toggle(isOn: Binding(get: { report.showsChanges }, set: { report.showsChanges = $0 })) {
+                Label("Changes", systemImage: "text.badge.plus")
+            }
+            .help("Mark what changed since the draft (⌥⌘J)." + note)
+            Toggle(isOn: Binding(get: { report.showsDraftComments }, set: { report.showsDraftComments = $0 })) {
+                Label("Draft Comments", systemImage: "square.dashed")
+            }
+            .help("Outline where the draft's comments were (⌥⌘D)." + note)
+        }
+        .toggleStyle(.button)
+        .controlSize(.small)
+        .fixedSize()
+        .disabled(!report.canCompare)
+    }
+}
+
+/// How the comparison with the draft is going, and the buttons for
+/// stepping through the changes.
+struct ComparisonStatus: View {
+    var report: ReportController
+
+    var body: some View {
+        if report.isComparing {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Comparing with the draft…").foregroundStyle(.secondary)
+            }
+        } else if let problem = report.comparisonProblem {
+            Label(problem, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        } else if report.showsChanges, report.comparison != nil {
+            HStack(spacing: 6) {
+                ControlGroup {
+                    Button("Previous Change", systemImage: "chevron.up") { report.goToChange(-1) }
+                        .help("Previous change (⌥⌘↑)")
+                    Button("Next Change", systemImage: "chevron.down") { report.goToChange(1) }
+                        .help("Next change (⌥⌘↓)")
+                }
+                .controlGroupStyle(.navigation)
+                .labelStyle(.iconOnly)
+                .fixedSize()
+                .disabled(report.changeCount == 0)
+                Text(changeText)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var changeText: String {
+        let count = report.changeCount
+        if count == 0 { return "No changes since the draft" }
+        if let index = report.changeIndex { return "Change \(index + 1) of \(count)" }
+        return count == 1 ? "1 change" : "\(count) changes"
     }
 }
 
