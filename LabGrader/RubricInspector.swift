@@ -19,11 +19,10 @@ struct RubricInspector: View {
         return Group {
             if let lab, !lab.rubricSections.isEmpty {
                 if let student {
+                    // The same list for every student, so switching students
+                    // only updates the rows; it clears its own per-student state.
                     RubricScoringList(lab: lab, student: student, submission: submission, round: round,
                                       editRubric: editRubric)
-                        // Start fresh for each student: no half-typed points
-                        // carry over.
-                        .id(student.persistentModelID)
                 } else {
                     RubricOutline(lab: lab, editRubric: editRubric)
                 }
@@ -148,6 +147,7 @@ struct RubricScoringList: View {
                         }
                     } header: {
                         sectionHeader(section, scores: scores)
+                            .id(section.persistentModelID)
                     }
                 }
             }
@@ -168,6 +168,18 @@ struct RubricScoringList: View {
                 guard let item = selectedItem, item.isCheckOnly else { return .ignored }
                 setChecked(!(shown?.isChecked(item) ?? false), item)
                 return .handled
+            }
+            // Start fresh for each student: no selection or half-typed points
+            // carry over, and the rubric starts at the top.
+            .onChange(of: student.persistentModelID) {
+                selection = nil
+                editingPoints = nil
+                pointsText = ""
+                pointsError = nil
+                pointsFieldFocused = false
+                if let first = lab.orderedRubricSections.first {
+                    proxy.scrollTo(first.persistentModelID, anchor: .top)
+                }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {

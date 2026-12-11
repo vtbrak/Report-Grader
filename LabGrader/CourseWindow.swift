@@ -151,7 +151,10 @@ struct CourseEditor: View {
         .onChange(of: undoManager) { connectHistory() }
         .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidUndoChange)) { _ in dataRevision += 1 }
         .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidRedoChange)) { _ in dataRevision += 1 }
-        .onChange(of: reportKey, initial: true) { report.show(selectedSubmission) }
+        .onChange(of: reportKey, initial: true) {
+            report.show(selectedSubmission)
+            report.prepare(neighborSubmissions)
+        }
         .onChange(of: dataRevision) { report.show(selectedSubmission) }
         .onChange(of: colorsBySection, initial: true) { report.colorsBySection = colorsBySection }
         .navigationSubtitle(subtitle)
@@ -189,6 +192,14 @@ struct CourseEditor: View {
         .environment(\.dataRevision, dataRevision)
         .environment(\.courseHistory, history)
         .environment(\.reportController, report)
+    }
+
+    /// The reports of the students just before and after the one shown.
+    private var neighborSubmissions: [Submission] {
+        guard let lab = selectedLab, let index = students.firstIndex(where: { $0.persistentModelID == selectedStudentID })
+        else { return [] }
+        return [index + 1, index - 1].filter(students.indices.contains)
+            .compactMap { students[$0].submission(for: lab, round: round) }
     }
 
     /// Changes when a different report should show.

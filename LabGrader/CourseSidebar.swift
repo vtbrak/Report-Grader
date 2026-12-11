@@ -28,7 +28,9 @@ struct CourseSidebar: View {
     }
 
     var body: some View {
-        List(selection: $selection) {
+        // Worked out once here rather than in every row: it searches the rubric.
+        let expectedFiles = lab.map { lab in ExtraFile.allCases.filter { lab.expects($0) } } ?? []
+        return List(selection: $selection) {
             Section {
                 if course.students.isEmpty {
                     SidebarEmptyRow(text: "No students yet", actionTitle: "Add Students…") {
@@ -36,7 +38,7 @@ struct CourseSidebar: View {
                     }
                 } else {
                     ForEach(students) { student in
-                        StudentRow(student: student, lab: lab, round: round,
+                        StudentRow(student: student, lab: lab, round: round, expectedFiles: expectedFiles,
                                    isSelected: selection == student.persistentModelID,
                                    fileAction: fileAction)
                             .tag(student.persistentModelID)
@@ -70,6 +72,8 @@ struct StudentRow: View {
     var student: Student
     var lab: Lab?
     var round = 1
+    /// The data file and tracker the lab expects.
+    var expectedFiles: [ExtraFile] = []
     var isSelected = false
     var fileAction: ((Student, StudentFileAction) -> Void)?
 
@@ -127,8 +131,8 @@ struct StudentRow: View {
 
     /// The data file and tracker this lab expects, marked missing.
     private var missing: [ExtraFile] {
-        guard let lab, let submission else { return [] }
-        return ExtraFile.allCases.filter { lab.expects($0) && submission.handIn($0) == .missing }
+        guard let submission else { return [] }
+        return expectedFiles.filter { submission.handIn($0) == .missing }
     }
 
     /// "No data", "No tracker", in orange after the detail.
@@ -138,8 +142,8 @@ struct StudentRow: View {
     }
 
     private var missingFilesHelp: String {
-        guard let lab, let submission else { return "" }
-        return ExtraFile.allCases.filter { lab.expects($0) }.compactMap { kind in
+        guard let submission else { return "" }
+        return expectedFiles.compactMap { kind in
             switch submission.handIn(kind) {
             case .missing?: "No \(kind.title.lowercased()) handed in"
             case .handedIn?: "\(kind.title) handed in"

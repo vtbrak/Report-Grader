@@ -993,17 +993,32 @@ Checks:
     going from Angela's 7-page report, scrolled to the end, to Bob's
     shorter one. With the fix PDFKit is on Bob's page 1.
 
+- **Faster switching between reports** (2026-12-11): going to the next
+  or previous student now takes about 100–125 ms, down from 240–300 ms.
+  Timings on a practice course (28 students, 9–14 page reports, 12
+  comments each, a 43-item rubric) showed most of the time went to
+  redrawing the window, not to opening the PDF. Opening the PDF took
+  under 1 ms; laying out comments took 1 ms.
+  - The rubric panel was rebuilt from scratch for every student (about
+    90 ms). It's now kept and only its scores change. It still starts at
+    the top with nothing selected and no half-typed points.
+  - Reading every line of the report to find its text column took 10–25
+    ms. That's now done once per report, and the students just before
+    and after are read in the background ahead of time.
+  - The sidebar searched the rubric for every student's row to see which
+    files the lab expects; that's now done once. Sorting students reads
+    each name once instead of at every comparison.
+  - Before → after (ms): from the command to the new report 37–57 → 26–35;
+    reading the report's lines 11–25 → 0; redrawing 165–196 → 63–81;
+    total 238–302 → 100–125.
+  - *Checked:* in a separate test copy of the app (Release build) on that
+    practice course: the rubric panel goes back to the top with nothing
+    selected for each student, reports still reopen where you left them,
+    and text can still be selected and commented. 149 kit tests pass.
+
 ## For the next update
 
-- **Faster switching between reports.** Find what makes going from one
-  student's report to the next slow, using timings on the Sample Course
-  rather than guesses, and speed up the slow parts. Places to look:
-  reading the PDF from the course store each time, laying out comments
-  and widening the pages, the rubric panel redrawing, and the sidebar
-  recounting scores. One possible fix is to keep the last few reports
-  loaded and get the next student's ready in the background. Done when
-  switching feels instant on a 10+ page report, and the before and after
-  times are written here.
+Nothing waiting.
 
 ## Later ideas (optional)
 

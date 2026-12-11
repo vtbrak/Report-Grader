@@ -25,6 +25,10 @@ final class ReportController {
     /// Where each report was scrolled to when you left it, so going back to
     /// it opens at the same place.
     @ObservationIgnored private var scrollSpots: [UUID: GradingPDFView.ScrollSpot] = [:]
+    /// Each report's page sizes and text column, worked out once: reading
+    /// every line of a long report takes a noticeable moment.
+    @ObservationIgnored private var pagesByReport: [UUID: ReportPages] = [:]
+    @ObservationIgnored private var preparing: Set<UUID> = []
 
     /// The selected comment on the report.
     var selectedID: UUID? {
@@ -52,7 +56,9 @@ final class ReportController {
             loadedReportID = reportID
             selectedID = nil
             if let data = submission?.pdfData, let document = PDFDocument(data: data) {
-                pages = ReportPages(document: document)
+                let pages = reportID.flatMap { pagesByReport[$0] } ?? ReportPages(document: document)
+                if let reportID { pagesByReport[reportID] = pages }
+                self.pages = pages
                 self.document = document
             } else {
                 pages = nil
@@ -68,6 +74,23 @@ final class ReportController {
             return
         }
         refresh()
+    }
+
+    /// Works out the page layout of reports likely to be opened next (the
+    /// students before and after), in the background, so they open faster.
+    func prepare(_ upcoming: [Submission]) {
+        for submission in upcoming {
+            guard let id = submission.reportID, pagesByReport[id] == nil, !preparing.contains(id),
+                  let data = submission.pdfData else { continue }
+            preparing.insert(id)
+            Task.detached(priority: .utility) {
+                let pages = PDFDocument(data: data).map { ReportPages(document: $0) }
+                await MainActor.run { [weak self] in
+                    self?.preparing.remove(id)
+                    if let pages { self?.pagesByReport[id] = pages }
+                }
+            }
+        }
     }
 
     /// Lays the comments out again and redraws them, after any change.

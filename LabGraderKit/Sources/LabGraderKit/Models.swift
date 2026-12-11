@@ -50,7 +50,17 @@ public final class Course {
     public var orderedLabs: [Lab] { labs.sorted(by: Lab.displayOrder) }
 
     /// Students sorted by last name, then first name.
-    public var orderedStudents: [Student] { students.sorted(by: Student.displayOrder) }
+    public var orderedStudents: [Student] {
+        // Read each name once: reading a record's property costs far more
+        // than comparing two strings, and a sort compares each many times.
+        students.map { (student: $0, last: $0.lastName, first: $0.firstName) }
+            .sorted { a, b in
+                let last = a.last.localizedStandardCompare(b.last)
+                if last != .orderedSame { return last == .orderedAscending }
+                return a.first.localizedStandardCompare(b.first) == .orderedAscending
+            }
+            .map(\.student)
+    }
 
     /// Report sections (Introduction, Methods, …) in display order.
     public var orderedCommentSections: [CommentSection] {
