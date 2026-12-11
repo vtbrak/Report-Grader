@@ -1018,7 +1018,63 @@ Checks:
 
 ## For the next update
 
-Nothing waiting.
+- **Compare a resubmission with its draft.** In the Resubmission round,
+  show what the student changed since the draft, show where the draft
+  comments were, and copy the draft comments onto the resubmission.
+  Planned on 2026-12-11; nothing is built yet.
+  1. **Comparison engine** (shared code). Reads the words of both
+     reports, ignoring spacing, hyphens at line ends and quote styles,
+     then finds what was added and deleted and what happened to each
+     draft comment's text: unchanged, revised or removed. Tests cover
+     the Sample Course drafts and finals, hyphenated words, a moved
+     paragraph, a fully rewritten report, a scanned PDF, and speed on a
+     10-page report.
+  2. **Show changes** (toolbar button, View menu and a shortcut):
+     - added words are underlined with a faint coral tint;
+     - a red marker sits where words were deleted;
+     - a thin bar in the left margin marks each changed line;
+     - up and down buttons jump to the previous or next change.
+  3. **Draft comment outlines** (their own button). A dashed gray
+     outline shows where each draft comment was: on the matching words,
+     or around the deletion marker if the text was removed. Pointing at
+     an outline shows the original comment and whether its text was
+     unchanged, revised or removed.
+  4. **Copy draft comments forward, one student** (the student's "…"
+     menu and the Grading menu, in the Resubmission round):
+     - unchanged text: the comment goes on the same words;
+     - revised text: it goes on the new wording that replaced the old;
+     - removed text: it becomes a pin at the deletion marker;
+     - the comment's text, note, color and comment-bank link are kept,
+       and the draft keeps its own comments;
+     - a copied comment remembers which draft comment it came from, so
+       running it twice doesn't copy a comment again, and its outline
+       disappears;
+     - Undo takes it back.
+     Copied comments are ordinary comments, so they appear in the
+     resubmission's feedback PDF. Steps 2 and 3 never appear in exports.
+     Tests cover unchanged, revised and removed text, running it twice,
+     and Undo.
+  5. **Copy for the whole lab, and statistics.**
+     - A **Copy Draft Comments…** button in Course Settings ▸ Labs, next
+       to Manage Reports and Import Scores. It opens a list of the lab's
+       students:
+       - Each row shows how many draft comments the student has and how
+         many are already copied.
+       - Students with draft comments and a resubmitted report start
+         checked. Students who didn't resubmit are skipped.
+       - Select All, Select Group and Select None buttons, then "Copy for
+         N students".
+       - The copy is one Undo step and never copies a comment twice.
+       - Afterward a summary appears, such as "Copied 41 comments for 6
+         students: 30 on the same words, 8 on revised text, 3 as pins
+         where the text was removed."
+     - Comment Statistics keeps **Times Used** as the total and adds a
+       **Copied forward** column; the summary line above the table
+       splits them out the same way.
+     - The new "copied from" field fits existing course files; a test
+       checks that older courses still open.
+  - Each step is checked in a test copy of the app on the Sample Course.
+  - Side-by-side viewing is left out for now and can be added later.
 
 ## Later ideas (optional)
 
