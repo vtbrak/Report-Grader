@@ -1062,7 +1062,38 @@ Checks:
 
 ## For the next update
 
-Nothing planned yet.
+Added 2026-12-13; nothing is built yet.
+
+- **"Items left to score" takes you to them.** Clicking "N items left to
+  score" at the top of the rubric scrolls the rubric to the first item
+  without a score and selects it. Clicking again goes to the next one.
+  Each section's "N left" works the same way within its section.
+- **Find in the report.** Edit ▸ Find (⌘F) opens a find bar over the
+  report, as in Preview.
+  - Matches are highlighted, with "3 of 12" and next and previous
+    buttons (⌘G and ⇧⌘G).
+  - Escape or Done closes it. The find bar searches only the report.
+    The sidebar's comment search keeps its own field.
+  - Searching ignores line breaks and hyphens at line ends, so a phrase
+    that wraps onto the next line is still found.
+- **Reset a student's scores.** "Reset Scores…" in the student's "…"
+  menu and the Grading menu.
+  - After a confirmation, it clears every rubric score on that report,
+    the late mark, and the done mark. Comments stay.
+  - In the Resubmission round, the report goes back to starting from the
+    first round's scores.
+  - One Undo puts it all back.
+  - Today, a section's ⊖ menu has Clear Scores for one section at a
+    time.
+- **Mark as Done only when the rubric is finished.** Today the button and
+  the Grading menu item are already greyed out until every *scored* item
+  has a level. The check-only items (such as the AI statement boxes)
+  don't count, because an unchecked box can be a real answer. To decide
+  when building: whether a check-only item must be answered first,
+  perhaps with a third "not checked yet" state. Also check the
+  sidebar's status circle, keyboard shortcuts and imports, so nothing
+  else can mark an unfinished report done.
+
 
 ## Later ideas (optional)
 
