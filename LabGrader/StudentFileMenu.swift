@@ -11,6 +11,8 @@ enum StudentFileAction {
     case setHandIn(ExtraFile, Bool)
     /// Copies the draft's comments onto the resubmission.
     case copyDraftComments
+    /// Starts the rubric over for this report.
+    case resetScores
 }
 
 /// The items in a student's right-click menu and "…" menu: add, replace,
@@ -38,6 +40,10 @@ struct StudentFileMenuItems: View {
                     perform(student, .copyDraftComments)
                 }
                 .disabled(left == 0)
+            }
+            if let submission, submission.canResetScores {
+                Divider()
+                Button("Reset Scores…", role: .destructive) { perform(student, .resetScores) }
             }
             if let files = submission?.orderedFiles, !files.isEmpty {
                 Divider()
@@ -67,18 +73,21 @@ enum PendingFileChange: Identifiable {
     case deleteReport(Submission)
     case replaceReport(Submission, data: Data, fileName: String)
     case deleteFile(Submission, SubmissionFile)
+    case resetScores(Submission)
 
     var id: String {
         switch self {
         case .deleteReport(let submission): "delete-\(submission.uid)"
         case .replaceReport(let submission, _, let name): "replace-\(submission.uid)-\(name)"
         case .deleteFile(_, let file): "file-\(file.uid)"
+        case .resetScores(let submission): "reset-\(submission.uid)"
         }
     }
 
     var submission: Submission {
         switch self {
-        case .deleteReport(let submission), .replaceReport(let submission, _, _), .deleteFile(let submission, _):
+        case .deleteReport(let submission), .replaceReport(let submission, _, _), .deleteFile(let submission, _),
+             .resetScores(let submission):
             submission
         }
     }
@@ -96,6 +105,7 @@ enum PendingFileChange: Identifiable {
         case .deleteReport: "Delete \(whose) report?"
         case .replaceReport(_, _, let name): "Replace \(whose) report with “\(name)”?"
         case .deleteFile(_, let file): "Delete “\(file.fileName)”?"
+        case .resetScores: "Reset \(whose) scores?"
         }
     }
 
@@ -104,6 +114,7 @@ enum PendingFileChange: Identifiable {
         case .deleteReport: "Delete Report"
         case .replaceReport: "Replace Report"
         case .deleteFile: "Delete File"
+        case .resetScores: "Reset Scores"
         }
     }
 
@@ -122,6 +133,10 @@ enum PendingFileChange: Identifiable {
         case .deleteFile:
             let name = submission.student?.fullName ?? ""
             return "It will be removed from \(name.isEmpty ? "this student’s" : "\(name)’s") other files. \(undo)"
+        case .resetScores:
+            let start = submission.round > 1 ? " The rubric goes back to the first round’s scores." : ""
+            let kept = count == 0 ? "" : " The \(count == 1 ? "comment" : "\(count) comments") on the report stay."
+            return "Every rubric score and check is cleared, along with the late and done marks.\(start)\(kept) \(undo)"
         }
     }
 }

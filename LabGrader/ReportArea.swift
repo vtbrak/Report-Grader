@@ -43,6 +43,10 @@ struct ReportArea: View {
             } else if let student, let lab {
                 if submission?.pdfData != nil {
                     VStack(spacing: 0) {
+                        if report.isFinding {
+                            FindBar(report: report)
+                            Divider()
+                        }
                         ReportViewer(controller: report)
                             .overlay(alignment: .top) { HintBanner(text: report.hint) }
                             .animation(.easeOut(duration: 0.2), value: report.hint)
@@ -135,6 +139,48 @@ struct ReportStatusBar: View {
     private var commentCount: String {
         let count = report.annotations.count
         return count == 1 ? "1 comment" : "\(count) comments"
+    }
+}
+
+/// Finds text in the report showing, like Preview's find bar.
+struct FindBar: View {
+    var report: ReportController
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+            TextField("Find in report", text: Binding(get: { report.findText },
+                                                      set: { report.findTextChanged($0) }))
+                .textFieldStyle(.roundedBorder)
+                .focused($focused)
+                .onSubmit { report.findNext(1) }
+                .onExitCommand { report.closeFind() }
+                .frame(maxWidth: 320)
+            Text(report.findStatus)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            ControlGroup {
+                Button("Previous", systemImage: "chevron.left") { report.findNext(-1) }
+                    .help("Previous match (⇧⌘G)")
+                Button("Next", systemImage: "chevron.right") { report.findNext(1) }
+                    .help("Next match (⌘G or Return)")
+            }
+            .controlGroupStyle(.navigation)
+            .labelStyle(.iconOnly)
+            .fixedSize()
+            .disabled(report.findMatches.isEmpty)
+            Spacer()
+            Button("Done") { report.closeFind() }
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.bar)
+        .onAppear { focused = true }
+        .onChange(of: report.findFocusRequest) { focused = true }
     }
 }
 

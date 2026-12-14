@@ -38,6 +38,12 @@ struct CourseActions {
     var nextChange: (() -> Void)?
     var previousChange: (() -> Void)?
     var copyDraftComments: (() -> Void)?
+    /// Starts the selected student's rubric over, after asking.
+    var resetScores: (() -> Void)?
+    /// The find bar over the report.
+    var findInReport: (() -> Void)?
+    var findNext: (() -> Void)?
+    var findPrevious: (() -> Void)?
 }
 
 extension FocusedValues {
@@ -73,6 +79,19 @@ struct LabGraderCommands: Commands {
             Divider()
             Button("Export Course Setup…") { actions?.exportSetup() }
                 .disabled(actions == nil)
+        }
+
+        CommandGroup(after: .textEditing) {
+            Divider()
+            Button("Find in Report…") { actions?.findInReport?() }
+                .keyboardShortcut("f")
+                .disabled(actions?.findInReport == nil)
+            Button("Find Next") { actions?.findNext?() }
+                .keyboardShortcut("g")
+                .disabled(actions?.findNext == nil)
+            Button("Find Previous") { actions?.findPrevious?() }
+                .keyboardShortcut("g", modifiers: [.command, .shift])
+                .disabled(actions?.findPrevious == nil)
         }
 
         CommandGroup(after: .saveItem) {
@@ -129,6 +148,8 @@ struct LabGraderCommands: Commands {
                 .disabled(actions?.addReport == nil)
             Button("Copy Draft Comments to Resubmission") { actions?.copyDraftComments?() }
                 .disabled(actions?.copyDraftComments == nil)
+            Button("Reset Scores…") { actions?.resetScores?() }
+                .disabled(actions?.resetScores == nil)
             Button(actions?.isDone == true ? "Mark as Not Done" : "Mark as Done") { actions?.toggleDone?() }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
                 .disabled(actions?.toggleDone == nil)

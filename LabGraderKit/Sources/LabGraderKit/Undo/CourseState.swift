@@ -20,6 +20,8 @@ public struct CourseState: Equatable, Sendable {
         var hasResubmission = false
         var dataFileExpected: Bool?
         var trackerExpected: Bool?
+        var feedbackFolder = ""
+        var resubmissionFeedbackFolder = ""
         var course: UUID?
     }
     struct SectionRecord: Equatable, Sendable {
@@ -136,7 +138,10 @@ public struct CourseState: Equatable, Sendable {
                                             sortOrder: lab.sortOrder, rubricSheetName: lab.rubricSheetName,
                                             hasResubmission: lab.hasResubmission,
                                             dataFileExpected: lab.dataFileExpectedSetting,
-                                            trackerExpected: lab.trackerExpectedSetting, course: lab.course?.uid)
+                                            trackerExpected: lab.trackerExpectedSetting,
+                                            feedbackFolder: lab.feedbackFolderSetting,
+                                            resubmissionFeedbackFolder: lab.resubmissionFeedbackFolderSetting,
+                                            course: lab.course?.uid)
         }
         for section in all.sections {
             state.sections[section.uid] = SectionRecord(title: section.title, sortOrder: section.sortOrder,
@@ -388,6 +393,8 @@ public struct CourseState: Equatable, Sendable {
             set(lab, \.hasResubmission, record.hasResubmission)
             set(lab, \.dataFileExpectedSetting, record.dataFileExpected)
             set(lab, \.trackerExpectedSetting, record.trackerExpected)
+            set(lab, \.feedbackFolderSetting, record.feedbackFolder)
+            set(lab, \.resubmissionFeedbackFolderSetting, record.resubmissionFeedbackFolder)
             link(lab, \.course, to: record.course.flatMap { live.courses[$0] }, in: \Course.labs)
         }
         for (uid, record) in sections {

@@ -1060,71 +1060,59 @@ Checks:
     shown as all copied, Gino and Sarah as didn't resubmit, 4 checked),
     its summary and its single Undo; and Comment Statistics.
 
-## For the next update
-
-Added 2026-12-13 and 2026-12-14; nothing is built yet.
+### Jumps, find, reset and shorter folder names (2026-12-14)
 
 - **"Items left to score" takes you to them.** Clicking "N items left to
-  score" at the top of the rubric scrolls the rubric to the first item
-  without a score and selects it. Clicking again goes to the next one.
-  Each section's "N left" works the same way within its section.
-- **Find in the report.** Edit ▸ Find (⌘F) opens a find bar over the
-  report, as in Preview.
-  - Matches are highlighted, with "3 of 12" and next and previous
-    buttons (⌘G and ⇧⌘G).
-  - Escape or Done closes it. The find bar searches only the report.
-    The sidebar's comment search keeps its own field.
-  - Searching ignores line breaks and hyphens at line ends, so a phrase
-    that wraps onto the next line is still found.
-- **Reset a student's scores.** "Reset Scores…" in the student's "…"
-  menu and the Grading menu.
-  - After a confirmation, it clears every rubric score on that report,
-    the late mark, and the done mark. Comments stay.
-  - In the Resubmission round, the report goes back to starting from the
-    first round's scores.
-  - One Undo puts it all back.
-  - Today, a section's ⊖ menu has Clear Scores for one section at a
-    time.
-- **Mark the rest of a section Unsatisfactory.** Each rubric section's
-  ⋯ menu gets "Mark Unscored Items Unsatisfactory", just below "Mark
-  Unscored Items Proficient".
-  - It gives every item in that section that has no score yet the
-    Unsatisfactory level (0 points). Items already scored keep their
-    score.
-  - Check-only items (such as the AI statement boxes) are left alone,
-    as with the Proficient option.
-  - It's greyed out when nothing in the section is left to score.
-  - It's one Undo step.
-  - In the Resubmission round, scores copied from the first round count
-    as scored, so they aren't changed.
-- **Shorter feedback folder names.** Today export makes folders such as
-  "Lab 3 - Full Report - Feedback PDFs" from the lab's full name. They
-  become:
+  score" selects the next item without a score and scrolls to it, going
+  round to the top. Each section's "N left" does the same within its
+  section. Check-only items are skipped.
+- **Find in the report.** Edit ▸ Find in Report… (⌘F) opens a find bar
+  over the report. Matches are highlighted, the current one in orange,
+  with "3 of 12" and next and previous buttons (⌘G and ⇧⌘G). Return
+  goes to the next match; Escape or Done closes it.
+  - Searching ignores case, accents, curly quotes, line breaks and
+    hyphens at line ends, so a phrase that wraps is still found.
+  - The bar stays open when you move to another student, and searches
+    their report. The sidebar's comment search is unchanged.
+- **Reset Scores…** in the student's "…" menu and the Grading menu,
+  after a confirmation. It clears every score and check, the late mark
+  and the done mark; comments stay. In the Resubmission round the report
+  goes back to the first round's scores, shown for review again. One
+  Undo puts it all back. It only appears when there's something to
+  reset.
+- **Mark Unscored Items Unsatisfactory** in each section's ⋯ menu,
+  below the Proficient option. Unscored items get 0 points; scored
+  items and check-only boxes are left alone. Greyed out when nothing is
+  left to score. One Undo step.
+- **Shorter feedback folder names**: Intro, Lab 1, Draft and Final (Lab
+  2), Lab 3 and Proposal.
+  - Course Settings ▸ Labs has a folder box for each lab (two for a lab
+    with a resubmission). Left blank, it uses the suggested name shown
+    in grey; a typed name replaces it. Changes can be undone.
+  - If two labs are given the same name, the sheet shows a warning and
+    export keeps them apart by adding the short name, such as
+    "Lab 1 (Intro)". The same name for both rounds of one lab gets
+    "(resubmission)" on the second.
+  - The Group A and B folders, the gradebook CSV's name and earlier
+    exports are unchanged.
+- **Mark as Done.** Still allowed once every scored item has a level;
+  check-only boxes stay optional, since an unchecked box can be a real
+  answer. One gap was closed: carrying a grade forward for a student
+  who didn't resubmit no longer marks the resubmission done if it
+  already had unfinished scores of its own. The sidebar only shows the
+  status, and ⌥⌘D goes through the same check as the button.
+- *Checked:* 180 kit tests pass (12 new: finding text with line breaks,
+  hyphens, quotes, accents and ligatures; Unsatisfactory and its Undo;
+  reset in both rounds and its Undo; the done mark carried forward;
+  folder names, clashes and Undo). In a separate test copy on a practice
+  course: the jumps, find with next and "1 of 15", Reset Scores with its
+  confirmation and Undo, and the folder boxes. The Unsatisfactory menu
+  item was checked by the tests only, since the ⋯ menu can't be opened
+  in the background.
 
-  | Lab | First submission | Resubmission |
-  |---|---|---|
-  | Intro | Intro | |
-  | Lab 1 | Lab 1 | |
-  | Lab 2 | Draft | Final |
-  | Lab 3 | Lab 3 | |
-  | Proposal (IP) | Proposal | |
+## For the next update
 
-  - Each lab gets a **Folder** name in Course Settings ▸ Labs (two for a
-    lab with a resubmission: one per round), filled in with the names
-    above, so they can be changed for another course.
-  - New labs start with their short name, or "Draft" and "Final" when
-    they have a resubmission. Two labs can't share a folder name.
-  - The Group A and Group B folders inside stay as they are.
-  - Folders from earlier exports aren't renamed or removed.
-  - The gradebook CSV's name doesn't change.
-- **Mark as Done only when the rubric is finished.** Today the button and
-  the Grading menu item are already greyed out until every *scored* item
-  has a level. The check-only items (such as the AI statement boxes)
-  don't count, because an unchecked box can be a real answer. To decide
-  when building: whether a check-only item must be answered first,
-  perhaps with a third "not checked yet" state. Also check the
-  sidebar's status circle, keyboard shortcuts and imports, so nothing
-  else can mark an unfinished report done.
+Nothing planned yet.
 
 
 ## Later ideas (optional)

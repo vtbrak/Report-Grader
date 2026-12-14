@@ -106,6 +106,14 @@ struct RubricScoringList: View {
     @State private var pointsText = ""
     @State private var pointsError: String?
     @FocusState private var pointsFieldFocused: Bool
+    /// A request to go to the next item left to score, in one section or
+    /// anywhere. Each click makes a new request, so clicking again moves on.
+    @State private var jump: JumpRequest?
+
+    struct JumpRequest: Equatable {
+        var section: PersistentIdentifier?
+        var id = UUID()
+    }
 
     /// Scores change only this student's report for this lab, so Undo keeps
     /// just that.
@@ -164,6 +172,10 @@ struct RubricScoringList: View {
                 }
                 return .handled
             }
+            .onChange(of: jump) {
+                guard let jump else { return }
+                goToUnscored(in: jump.section, proxy: proxy)
+            }
             .onKeyPress(.space) {
                 guard let item = selectedItem, item.isCheckOnly else { return .ignored }
                 setChecked(!(shown?.isChecked(item) ?? false), item)
@@ -186,7 +198,8 @@ struct RubricScoringList: View {
             ScoringHeader(lab: lab, student: student, submission: shown, isPreview: submission == nil && shown != nil,
                           isLate: submission?.isLate ?? false,
                           editRubric: editRubric,
-                          setDone: setDone, setLate: setLate)
+                          setDone: setDone, setLate: setLate,
+                          goToUnscored: { jump = JumpRequest(section: nil) })
         }
     }
 
@@ -241,6 +254,22 @@ struct RubricScoringList: View {
         scoredItems.first { $0.persistentModelID == selection }
     }
 
+    /// Selects the next item without a score after the selected one (or the
+    /// first, going round to the top), in one section or the whole rubric,
+    /// and scrolls to it.
+    private func goToUnscored(in section: PersistentIdentifier?, proxy: ScrollViewProxy) {
+        let items = section.flatMap { id in lab.orderedRubricSections.first { $0.persistentModelID == id } }
+            .map { $0.orderedItems.filter { !$0.isHeading } } ?? scoredItems
+        let left = items.filter { $0.isScored && shown?.score(for: $0) == nil }
+        guard !left.isEmpty else { return }
+        let start = selection.flatMap { id in items.firstIndex { $0.persistentModelID == id } } ?? -1
+        let next = left.first { item in (items.firstIndex { $0 === item } ?? 0) > start } ?? left[0]
+        editingPoints = nil
+        pointsError = nil
+        selection = next.persistentModelID
+        withAnimation { proxy.scrollTo(next.persistentModelID, anchor: UnitPoint(x: 0.5, y: 0.25)) }
+    }
+
     private func selectNext(after item: RubricItem, proxy: ScrollViewProxy) {
         guard let index = scoredItems.firstIndex(where: { $0.persistentModelID == item.persistentModelID }),
               index + 1 < scoredItems.count else { return }
@@ -288,13 +317,17 @@ struct RubricScoringList: View {
             Text(section.title)
             Spacer()
             if unscored > 0 {
-                Text("\(unscored) left")
+                Button("\(unscored) left") { jump = JumpRequest(section: section.persistentModelID) }
+                    .buttonStyle(.plain)
                     .foregroundStyle(.orange)
+                    .help("Go to the next item in this section that has no score yet")
             }
             Text("\(summary.map { Scoring.format($0.earned) } ?? "–")/\(Scoring.format(section.maxPoints))")
                 .monospacedDigit()
             Menu {
                 Button("Mark Unscored Items Proficient") { markProficient(section) }
+                    .disabled(unscored == 0)
+                Button("Mark Unscored Items Unsatisfactory") { markUnsatisfactory(section) }
                     .disabled(unscored == 0)
                 Button("Clear Section's Scores") { clear(section) }
                     .disabled(summary == nil || (summary!.unscoredCount == section.items.filter(\.isScored).count
@@ -383,6 +416,12 @@ struct RubricScoringList: View {
     private func markProficient(_ section: RubricSection) {
         history.perform("Mark Section Proficient", scope: reportScope) {
             scoringSubmission().scoreUnscoredProficient(in: section)
+        }
+    }
+
+    private func markUnsatisfactory(_ section: RubricSection) {
+        history.perform("Mark Section Unsatisfactory", scope: reportScope) {
+            scoringSubmission().scoreUnscored(.unsatisfactory, in: section)
         }
     }
 
@@ -536,6 +575,8 @@ struct ScoringHeader: View {
     var editRubric: () -> Void
     var setDone: (Bool) -> Void
     var setLate: (Bool) -> Void
+    /// Goes to the next item left to score.
+    var goToUnscored: () -> Void = {}
     @Environment(\.dataRevision) private var dataRevision
 
     var body: some View {
@@ -586,8 +627,10 @@ struct ScoringHeader: View {
                     Label("Done", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                 } else if unscored > 0 {
-                    Text(unscored == 1 ? "1 item left to score" : "\(unscored) items left to score")
+                    Button(unscored == 1 ? "1 item left to score" : "\(unscored) items left to score", action: goToUnscored)
+                        .buttonStyle(.plain)
                         .foregroundStyle(.orange)
+                        .help("Go to the next item that has no score yet")
                 } else {
                     Text("Every item is scored")
                         .foregroundStyle(.secondary)

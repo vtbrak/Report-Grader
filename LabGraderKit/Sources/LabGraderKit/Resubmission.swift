@@ -104,7 +104,9 @@ extension Submission {
            let assignment = lab.resubmissionAssignmentNumber(group: student.group) {
             second.d2lPrefix = "\(user)-\(assignment)"
         }
-        second.status = status == .done ? .done : .inProgress
+        // Done only if the resubmission's rubric is finished too: it may
+        // already have had some scores of its own.
+        second.status = status == .done && second.canMarkDone ? .done : .inProgress
         return second
     }
 }

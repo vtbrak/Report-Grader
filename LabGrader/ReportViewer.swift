@@ -228,6 +228,13 @@ final class GradingPDFView: PDFView {
         }
     }
 
+    /// Highlights the find bar's matches, the current one more strongly.
+    func showFindMatches(_ matches: [PDFSelection], current: PDFSelection?) {
+        for match in matches { match.color = NSColor.systemYellow.withAlphaComponent(0.45) }
+        current?.color = NSColor.systemOrange.withAlphaComponent(0.6)
+        highlightedSelections = matches.isEmpty ? nil : matches
+    }
+
     /// Scrolls so a rectangle on a page is in view, a little below the top.
     func reveal(_ rect: CGRect, onPage index: Int) {
         guard let page = document?.page(at: index) else { return }

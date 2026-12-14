@@ -213,10 +213,44 @@ extension Submission {
     /// Gives every scored item in the section full points, as a starting
     /// point before taking points off. Items already scored keep their score.
     public func scoreUnscoredProficient(in section: RubricSection) {
+        scoreUnscored(.proficient, in: section)
+    }
+
+    /// Gives every scored item in the section that has no score yet the
+    /// level (Proficient or Unsatisfactory). Items already scored, and
+    /// check-only items, are left alone.
+    public func scoreUnscored(_ level: RubricLevel, in section: RubricSection) {
+        precondition(level != .needsImprovement, "Needs Improvement needs points")
         for item in section.orderedItems where item.isScored && score(for: item) == nil {
-            _ = try? setScore(.proficient, for: item)
+            _ = try? setScore(level, for: item)
         }
         updateStatus()
+    }
+
+    /// Starts the rubric over: every score and check is removed, and the
+    /// late and done marks are cleared. Comments stay. A resubmission goes
+    /// back to starting from the first round's scores.
+    public func resetScores() {
+        for score in scores { score.modelContext?.delete(score) }
+        scores.removeAll()
+        isLate = false
+        status = .notStarted
+        if round > 1, let lab, let first = student?.submission(for: lab, round: 1) {
+            copyScores(from: first)
+        }
+        updateStatus()
+    }
+
+    /// Whether Reset Scores would change anything.
+    public var canResetScores: Bool {
+        guard !scores.isEmpty || isLate || status == .done else { return false }
+        // A resubmission that still has exactly the first round's scores
+        // is already reset.
+        if round > 1, !isLate, status != .done, scores.allSatisfy(\.fromFirstRound),
+           let lab, let first = student?.submission(for: lab, round: 1), first.scores.count == scores.count {
+            return false
+        }
+        return true
     }
 
     /// Removes every score in the section, checks included.

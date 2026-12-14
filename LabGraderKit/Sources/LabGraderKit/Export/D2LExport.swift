@@ -79,10 +79,23 @@ public enum ExportNames {
         return name.isEmpty ? "Student" : name
     }
 
-    /// The folder for one lab's feedback PDFs: "Lab 3 Report - Feedback PDFs".
+    /// The folder for one lab's feedback PDFs, such as "Lab 1" or "Final":
+    /// the lab's folder name for the round. If another lab uses the same
+    /// name, the lab's short name is added so their files stay apart.
     @MainActor
     public static func feedbackFolderName(for lab: Lab, round: Int) -> String {
-        safe("\(lab.name)\(round > 1 ? " Resubmission" : "") - Feedback PDFs")
+        let name = lab.feedbackFolder(round: round)
+        let clashes = (lab.course?.labs ?? []).contains { other in
+            other.persistentModelID != lab.persistentModelID
+                && other.feedbackFolderNames.contains { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }
+        }
+        let label = lab.shortName.isEmpty ? lab.name : lab.shortName
+        if clashes { return safe("\(name) (\(label)\(round > 1 ? " resubmission" : ""))") }
+        // Both rounds of one lab set to the same name.
+        if round > 1, lab.feedbackFolder(round: 1).localizedCaseInsensitiveCompare(name) == .orderedSame {
+            return safe("\(name) (resubmission)")
+        }
+        return safe(name)
     }
 
     /// Where a feedback PDF goes in a lab's feedback folder: in its lab
@@ -320,5 +333,50 @@ public enum GradebookExport {
                             firstName: student.firstName, scores: scores))
         }
         return (csv(columns: order, rows: rows), rows.count)
+    }
+}
+
+// MARK: - Feedback folder names
+
+extension Lab {
+    /// The folder name for a round's feedback PDFs: the one set in Course
+    /// Settings ▸ Labs, or the suggested one.
+    public func feedbackFolder(round: Int) -> String {
+        let setting = (round > 1 ? resubmissionFeedbackFolderSetting : feedbackFolderSetting)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return setting.isEmpty ? suggestedFeedbackFolder(round: round) : setting
+    }
+
+    /// "Draft" and "Final" for a lab with a resubmission; otherwise the
+    /// short name, with "Proposal" for the independent project proposal.
+    public func suggestedFeedbackFolder(round: Int) -> String {
+        if round > 1 { return "Final" }
+        if hasResubmission { return "Draft" }
+        let short = shortName.trimmingCharacters(in: .whitespaces)
+        let source = "\(name) \(rubricSheetName)".lowercased()
+        if short.caseInsensitiveCompare("IP") == .orderedSame, source.contains("proposal") { return "Proposal" }
+        return short.isEmpty ? name : short
+    }
+
+    /// The folder names this lab uses: one per round.
+    public var feedbackFolderNames: [String] {
+        hasResubmission ? [feedbackFolder(round: 1), feedbackFolder(round: 2)] : [feedbackFolder(round: 1)]
+    }
+}
+
+extension Course {
+    /// Folder names used by more than one lab (or by both rounds of one),
+    /// to warn about in Course Settings.
+    public var sharedFeedbackFolders: [String] {
+        var seen: [String: Int] = [:]
+        var shown: [String: String] = [:]
+        for lab in orderedLabs {
+            for name in lab.feedbackFolderNames {
+                let key = name.lowercased()
+                seen[key, default: 0] += 1
+                shown[key] = shown[key] ?? name
+            }
+        }
+        return seen.filter { $0.value > 1 }.keys.compactMap { shown[$0] }.sorted()
     }
 }

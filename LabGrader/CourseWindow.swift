@@ -493,6 +493,8 @@ struct CourseEditor: View {
             if let submission { pendingFileChange = .deleteFile(submission, file) }
         case .copyDraftComments:
             if let submission { report.copyDraftComments(to: submission) }
+        case .resetScores:
+            if let submission, submission.canResetScores { pendingFileChange = .resetScores(submission) }
         case .setHandIn(let kind, let handedIn):
             // Only the mark: the rubric item is scored by hand.
             history.perform(handedIn ? "Mark \(kind.title) Handed In" : "Mark \(kind.title) Missing",
@@ -516,6 +518,8 @@ struct CourseEditor: View {
                 submission.replaceReport(with: data, fileName: fileName, context: context)
             case .deleteFile(_, let file):
                 submission.deleteFile(file, context: context)
+            case .resetScores:
+                submission.resetScores()
             }
         }
     }
@@ -630,7 +634,12 @@ struct CourseEditor: View {
             nextChange: canCompare && report.showsChanges && report.changeCount > 0 ? { report.goToChange(1) } : nil,
             previousChange: canCompare && report.showsChanges && report.changeCount > 0 ? { report.goToChange(-1) } : nil,
             copyDraftComments: canCompare && submission?.draftCommentsToCopy.isEmpty == false
-                ? { report.copyDraftComments() } : nil)
+                ? { report.copyDraftComments() } : nil,
+            resetScores: submission?.canResetScores == true
+                ? { if let submission { pendingFileChange = .resetScores(submission) } } : nil,
+            findInReport: hasReport ? { report.showFind() } : nil,
+            findNext: hasReport && !report.findMatches.isEmpty ? { report.findNext(1) } : nil,
+            findPrevious: hasReport && !report.findMatches.isEmpty ? { report.findNext(-1) } : nil)
     }
 
     // MARK: Backups

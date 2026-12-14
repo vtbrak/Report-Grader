@@ -98,6 +98,11 @@ public final class Lab {
     /// yes when the lab's rubric has an item for it. See
     /// `expectsResearchTracker`.
     public var trackerExpectedSetting: Bool?
+    /// The folder export puts this lab's feedback PDFs in, such as "Lab 1"
+    /// or "Draft". Empty means the suggested name; see `feedbackFolder(round:)`.
+    public var feedbackFolderSetting: String = ""
+    /// The same for the resubmission round, such as "Final".
+    public var resubmissionFeedbackFolderSetting: String = ""
 
     @Relationship(deleteRule: .cascade, inverse: \RubricSection.lab)
     public var rubricSections: [RubricSection] = []

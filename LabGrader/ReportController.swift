@@ -61,6 +61,15 @@ final class ReportController {
     @ObservationIgnored private var comparisons: [String: Result<ResubmissionComparison, ResubmissionComparison.Problem>] = [:]
     @ObservationIgnored private var comparing: Set<String> = []
 
+    /// The find bar over the report: whether it's open, what's typed, the
+    /// matches in the report showing, and the one stepped to.
+    var isFinding = false
+    var findText = ""
+    var findMatches: [ReportSearch.Match] = []
+    var findIndex: Int?
+    /// Goes up to put the cursor in the find field.
+    var findFocusRequest = 0
+
     /// The selected comment on the report.
     var selectedID: UUID? {
         didSet { view?.commentsChanged() }
@@ -104,6 +113,7 @@ final class ReportController {
             view?.showDocument(document, at: reportID.flatMap { scrollSpots[$0] })
             changeIndex = nil
             updateComparison()
+            if isFinding { updateFind(jump: false) }
             return
         }
         refresh()
@@ -567,5 +577,74 @@ enum CommentDrag {
     static func commentID(from pasteboard: NSPasteboard) -> UUID? {
         guard let data = pasteboard.data(forType: type) else { return nil }
         return UUID(uuidString: String(decoding: data, as: UTF8.self))
+    }
+}
+
+// MARK: - Finding text in the report
+
+extension ReportController {
+    /// Opens the find bar, or puts the cursor back in it.
+    func showFind() {
+        isFinding = true
+        findFocusRequest += 1
+        updateFind(jump: false)
+    }
+
+    func closeFind() {
+        isFinding = false
+        findMatches = []
+        findIndex = nil
+        view?.showFindMatches([], current: nil)
+    }
+
+    /// The text typed in the find bar changed.
+    func findTextChanged(_ text: String) {
+        findText = text
+        updateFind(jump: true)
+    }
+
+    /// Moves to the next (1) or previous (-1) match, going round at the ends.
+    func findNext(_ step: Int) {
+        if !isFinding { showFind() }
+        guard !findMatches.isEmpty else { return }
+        let count = findMatches.count
+        findIndex = findIndex.map { (($0 + step) % count + count) % count } ?? (step > 0 ? 0 : count - 1)
+        showFindResults(reveal: true)
+    }
+
+    /// Searches the report showing. With `jump`, goes to the first match
+    /// from where the report is scrolled to.
+    func updateFind(jump: Bool) {
+        guard isFinding, let document else {
+            findMatches = []
+            findIndex = nil
+            view?.showFindMatches([], current: nil)
+            return
+        }
+        findMatches = ReportSearch.matches(of: findText, in: document)
+        findIndex = nil
+        if jump, !findMatches.isEmpty {
+            let top = view?.scrollSpot?.pageIndex ?? 0
+            findIndex = findMatches.firstIndex { $0.page >= top } ?? 0
+        }
+        showFindResults(reveal: jump)
+    }
+
+    private func showFindResults(reveal: Bool) {
+        guard let document else { return }
+        let selections = findMatches.map { document.page(at: $0.page)?.selection(for: $0.range) }
+        view?.showFindMatches(selections.compactMap { $0 }, current: findIndex.flatMap { selections[safe: $0] ?? nil })
+        if reveal, let index = findIndex, let match = findMatches[safe: index],
+           let page = document.page(at: match.page), let selection = selections[index] {
+            view?.reveal(selection.bounds(for: page), onPage: match.page)
+        }
+    }
+
+    /// "3 of 12", or why there's nothing to step through.
+    var findStatus: String {
+        if findText.trimmingCharacters(in: .whitespaces).isEmpty { return "" }
+        if findMatches.isEmpty { return "Not found" }
+        if let findIndex { return "\(findIndex + 1) of \(findMatches.count)" }
+        return findMatches.count == 1 ? "1 match" : "\(findMatches.count) matches"
     }
 }

@@ -116,10 +116,17 @@ struct LabsSettings: View {
                     .help("Copy the comments on students' drafts onto their resubmissions, for several students at once. For labs with a resubmission.")
             }
 
-            Text("“Short name” is how the comment list refers to the lab, such as “Lab 3” or “IP”. Drag labs to reorder them. Duplicate copies a lab's rubric and comments, but not its grades.")
+            Text("“Short name” is how the comment list refers to the lab, such as “Lab 3” or “IP”. The last box names the folder export puts the lab's feedback PDFs in (two for a lab with a resubmission, such as “Draft” and “Final”). Drag labs to reorder them. Duplicate copies a lab's rubric and comments, but not its grades.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.top, 8)
+            let shared = course.sharedFeedbackFolders
+            if !shared.isEmpty {
+                Label("Two labs use the folder name \(shared.map { "“\($0)”" }.formatted(.list(type: .and))). Export adds the lab's short name to keep them apart; give each a different name to avoid that.",
+                      systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
         }
         .sheet(item: $managing) { lab in
             ManageReportsSheet(lab: lab)
@@ -210,18 +217,37 @@ struct LabRow: View {
             TextField("Short name", text: $lab.shortName.undoable(history, "Change Short Name", key: FieldKey(lab, "shortName")),
                       prompt: Text("Short name"))
                 .textFieldStyle(.roundedBorder)
-                .frame(width: 110)
+                .frame(width: 80)
             Toggle("Resubmission", isOn: $lab.hasResubmission.undoable(history, "Change Resubmission", key: FieldKey(lab, "hasResubmission")))
                 .toggleStyle(.checkbox)
+                .fixedSize()
                 .help("Students can resubmit this lab. The resubmission is graded separately and goes to the gradebook's Resubmit column.")
             Toggle("Data file", isOn: expectation(.dataFile))
                 .toggleStyle(.checkbox)
+                .fixedSize()
                 .help("Reports come with a data file (an Excel sheet). Imports check for it, and score the rubric's “Excel File is submitted” item if there is one.")
             Toggle("Tracker", isOn: expectation(.researchTracker))
                 .toggleStyle(.checkbox)
+                .fixedSize()
                 .help("Reports come with a research tracker. Imports check for it, and score the rubric's “Research Tracker is submitted” item if there is one.")
+            folderField(round: 1)
+            // Keeps the first-round boxes lined up under each other.
+            if lab.hasResubmission { folderField(round: 2) } else { Color.clear.frame(width: 80, height: 1) }
         }
         .padding(.vertical, 3)
+    }
+
+    /// The folder export puts this round's feedback PDFs in. Left empty, it
+    /// shows (and uses) the suggested name.
+    private func folderField(round: Int) -> some View {
+        let path: ReferenceWritableKeyPath<Lab, String> = round > 1 ? \.resubmissionFeedbackFolderSetting : \.feedbackFolderSetting
+        let label = lab.hasResubmission ? (round > 1 ? "Resubmission folder" : "First submission folder") : "Folder"
+        return TextField(label, text: Binding(get: { lab[keyPath: path] }, set: { lab[keyPath: path] = $0 })
+                            .undoable(history, "Change Folder Name", key: FieldKey(lab, round > 1 ? "folder2" : "folder1")),
+                         prompt: Text(lab.suggestedFeedbackFolder(round: round)))
+            .textFieldStyle(.roundedBorder)
+            .frame(width: 80)
+            .help("\(label) for this lab's feedback PDFs when you export. Leave it empty to use “\(lab.suggestedFeedbackFolder(round: round))”.")
     }
 
     private func expectation(_ kind: ExtraFile) -> Binding<Bool> {
