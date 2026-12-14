@@ -1062,7 +1062,7 @@ Checks:
 
 ## For the next update
 
-Added 2026-12-13; nothing is built yet.
+Added 2026-12-13 and 2026-12-14; nothing is built yet.
 
 - **"Items left to score" takes you to them.** Clicking "N items left to
   score" at the top of the rubric scrolls the rubric to the first item
@@ -1085,6 +1085,18 @@ Added 2026-12-13; nothing is built yet.
   - One Undo puts it all back.
   - Today, a section's ⊖ menu has Clear Scores for one section at a
     time.
+- **Mark the rest of a section Unsatisfactory.** Each rubric section's
+  ⋯ menu gets "Mark Unscored Items Unsatisfactory", just below "Mark
+  Unscored Items Proficient".
+  - It gives every item in that section that has no score yet the
+    Unsatisfactory level (0 points). Items already scored keep their
+    score.
+  - Check-only items (such as the AI statement boxes) are left alone,
+    as with the Proficient option.
+  - It's greyed out when nothing in the section is left to score.
+  - It's one Undo step.
+  - In the Resubmission round, scores copied from the first round count
+    as scored, so they aren't changed.
 - **Mark as Done only when the rubric is finished.** Today the button and
   the Grading menu item are already greyed out until every *scored* item
   has a level. The check-only items (such as the AI statement boxes)
