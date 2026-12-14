@@ -1097,6 +1097,26 @@ Added 2026-12-13 and 2026-12-14; nothing is built yet.
   - It's one Undo step.
   - In the Resubmission round, scores copied from the first round count
     as scored, so they aren't changed.
+- **Shorter feedback folder names.** Today export makes folders such as
+  "Lab 3 - Full Report - Feedback PDFs" from the lab's full name. They
+  become:
+
+  | Lab | First submission | Resubmission |
+  |---|---|---|
+  | Intro | Intro | |
+  | Lab 1 | Lab 1 | |
+  | Lab 2 | Draft | Final |
+  | Lab 3 | Lab 3 | |
+  | Proposal (IP) | Proposal | |
+
+  - Each lab gets a **Folder** name in Course Settings ▸ Labs (two for a
+    lab with a resubmission: one per round), filled in with the names
+    above, so they can be changed for another course.
+  - New labs start with their short name, or "Draft" and "Final" when
+    they have a resubmission. Two labs can't share a folder name.
+  - The Group A and Group B folders inside stay as they are.
+  - Folders from earlier exports aren't renamed or removed.
+  - The gradebook CSV's name doesn't change.
 - **Mark as Done only when the rubric is finished.** Today the button and
   the Grading menu item are already greyed out until every *scored* item
   has a level. The check-only items (such as the AI statement boxes)
