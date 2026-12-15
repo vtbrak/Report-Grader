@@ -35,7 +35,8 @@ public struct XLSXWorkbook: Sendable {
 
         /// The values of one row, columns 1...count, with nil for empty cells.
         public func row(_ row: Int, columns count: Int) -> [String?] {
-            (1...count).map { cells[row]?[$0] }
+            guard count > 0 else { return [] }
+            return (1...min(count, maxColumns)).map { cells[row]?[$0] }
         }
     }
 
@@ -78,13 +79,20 @@ public struct XLSXWorkbook: Sendable {
     }
 }
 
+/// Excel's largest sheet: columns A to XFD and 1,048,576 rows. Cells
+/// past these, which only a damaged or crafted file has, are ignored.
+let maxColumns = 16_384
+let maxRows = 1_048_576
+
 /// Turns a cell reference's column letters into a number: A → 1, AB → 28.
+/// Nil past column XFD.
 func columnNumber(fromCellReference reference: String) -> Int? {
     var number = 0
     var sawLetter = false
     for scalar in reference.unicodeScalars {
         guard scalar.value >= 65 && scalar.value <= 90 else { break }
         number = number * 26 + Int(scalar.value - 64)
+        guard number <= maxColumns else { return nil }
         sawLetter = true
     }
     return sawLetter ? number : nil
@@ -198,7 +206,11 @@ final class SheetParser: NSObject, XMLParserDelegate {
                 qualifiedName: String?, attributes: [String: String] = [:]) {
         switch element {
         case "row":
-            currentRow = Int(attributes["r"] ?? "") ?? currentRow + 1
+            if let number = Int(attributes["r"] ?? ""), (1...maxRows).contains(number) {
+                currentRow = number
+            } else {
+                currentRow = min(currentRow + 1, maxRows + 1)
+            }
             columnInRow = 0
         case "c":
             reference = attributes["r"] ?? ""
@@ -223,7 +235,7 @@ final class SheetParser: NSObject, XMLParserDelegate {
         switch element {
         case "v", "t": capturing = nil
         case "c":
-            columnInRow += 1
+            columnInRow = min(columnInRow + 1, maxColumns + 1)
             let column = columnNumber(fromCellReference: reference) ?? columnInRow
             columnInRow = column
             let text: String
@@ -233,7 +245,7 @@ final class SheetParser: NSObject, XMLParserDelegate {
             case "b": text = value == "1" ? "TRUE" : "FALSE"
             default: text = value
             }
-            if !text.isEmpty { cells[currentRow, default: [:]][column] = text }
+            if !text.isEmpty, column <= maxColumns, currentRow <= maxRows { cells[currentRow, default: [:]][column] = text }
         default: break
         }
     }

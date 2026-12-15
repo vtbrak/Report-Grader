@@ -66,7 +66,7 @@ extension Lab {
             .filter { first in
                 guard first.round == 1, !first.scores.isEmpty, let student = first.student else { return false }
                 guard let second = student.submission(for: self, round: 2) else { return true }
-                return second.pdfData == nil && second.scores.isEmpty
+                return !second.hasReport && second.scores.isEmpty
             }
             .sorted { (order.firstIndex(of: $0.student?.uid ?? UUID()) ?? .max) < (order.firstIndex(of: $1.student?.uid ?? UUID()) ?? .max) }
     }

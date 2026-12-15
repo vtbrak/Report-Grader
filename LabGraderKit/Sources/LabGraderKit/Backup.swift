@@ -142,7 +142,7 @@ extension CourseSnapshot.SubmissionSnapshot {
         isLate = submission.isLate ? true : nil
         dataFile = submission.dataFileRaw.isEmpty ? nil : submission.dataFileRaw
         researchTracker = submission.researchTrackerRaw.isEmpty ? nil : submission.researchTrackerRaw
-        hasPDF = submission.pdfData != nil
+        hasPDF = submission.hasReport
 
         var scores: [CourseSnapshot.ScoreSnapshot] = []
         for (sectionIndex, section) in (submission.lab?.orderedRubricSections ?? []).enumerated() {
@@ -208,7 +208,10 @@ public struct BackupService: Sendable {
         }
 
         let folder = Self.folder(for: documentURL)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Only the user's account can read backups: they hold grades.
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -218,6 +221,7 @@ public struct BackupService: Sendable {
         let baseName = documentURL.deletingPathExtension().lastPathComponent
         let url = folder.appending(path: "\(baseName) \(Self.stampFormatter.string(from: now)).json")
         try data.write(to: url, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
 
         for old in backups(for: documentURL).dropFirst(keepCount) {
             try? FileManager.default.removeItem(at: old)

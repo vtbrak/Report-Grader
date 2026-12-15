@@ -1,3 +1,4 @@
+import Compression
 import Foundation
 
 // A small PDF reader and writer, just enough to add pages and drawings to a
@@ -6,6 +7,10 @@ import Foundation
 //
 // The export uses it only when redrawing a report would lose its text (see
 // `FeedbackPDF`), so the student's own pages stay exactly as they were.
+//
+// Students make these files, so every number read from one (offsets,
+// counts, lengths, widths) is checked before it's used: a damaged or
+// crafted PDF must give an error, not crash the app or use up memory.
 
 enum PDFError: Error, LocalizedError {
     case unreadable(String)
@@ -153,9 +158,14 @@ struct PDFLexer {
     let bytes: [UInt8]
     var position: Int
 
+    /// How deeply arrays and dictionaries may nest. Real files use a few
+    /// levels; thousands would run the app out of stack.
+    static let maxNesting = 256
+    private var nesting = 0
+
     init(_ bytes: [UInt8], at position: Int = 0) {
         self.bytes = bytes
-        self.position = position
+        self.position = min(max(position, 0), bytes.count)
     }
 
     static func isWhitespace(_ byte: UInt8) -> Bool {
@@ -193,6 +203,7 @@ struct PDFLexer {
         while position < bytes.count, !Self.isWhitespace(bytes[position]), !Self.isDelimiter(bytes[position]) {
             position += 1
         }
+        guard start < position else { return "" }
         return String(decoding: bytes[start..<position], as: UTF8.self)
     }
 
@@ -205,6 +216,9 @@ struct PDFLexer {
     mutating func object() throws -> PDFObject {
         skipWhitespace()
         guard position < bytes.count else { throw PDFError.unreadable("ran out of data") }
+        guard nesting < Self.maxNesting else { throw PDFError.unreadable("objects nested too deeply") }
+        nesting += 1
+        defer { nesting -= 1 }
         let byte = bytes[position]
         switch byte {
         case UInt8(ascii: "/"):
@@ -261,7 +275,7 @@ struct PDFLexer {
             skipWhitespace()
             guard position < bytes.count else { throw PDFError.unreadable("unfinished dictionary") }
             if bytes[position] == UInt8(ascii: ">") {
-                position += 2
+                position = min(position + 2, bytes.count)
                 return entries
             }
             guard case .name(let key) = try object() else { throw PDFError.unreadable("dictionary key isn't a name") }
@@ -427,7 +441,9 @@ final class PDFReader {
             while true {
                 let next = lexer.peekWord()
                 if next == "trailer" { _ = lexer.word(); break }
-                guard let start = Int(lexer.word()), let count = Int(lexer.word()) else {
+                // Each entry takes 20 bytes, so a count bigger than the file is wrong.
+                guard let start = Int(lexer.word()), let count = Int(lexer.word()),
+                      start >= 0, count >= 0, count <= bytes.count / 18, start <= Int(Int32.max) else {
                     throw PDFError.unreadable("bad cross-reference table")
                 }
                 for index in 0..<count {
@@ -460,7 +476,9 @@ final class PDFReader {
         }
         let data = try decodedStream(object)
         let widths = dictionary["W"]?.array?.compactMap(\.int) ?? []
-        guard widths.count == 3 else { throw PDFError.unreadable("bad cross-reference stream") }
+        guard widths.count == 3, widths.allSatisfy({ (0...8).contains($0) }), widths.reduce(0, +) > 0 else {
+            throw PDFError.unreadable("bad cross-reference stream")
+        }
         let size = dictionary["Size"]?.int ?? 0
         let index = dictionary["Index"]?.array?.compactMap(\.int) ?? [0, size]
         let rowLength = widths.reduce(0, +)
@@ -474,8 +492,11 @@ final class PDFReader {
             return value
         }
         for pair in stride(from: 0, to: index.count - 1, by: 2) {
-            let start = index[pair]
-            for number in start..<(start + index[pair + 1]) {
+            let start = index[pair], count = index[pair + 1]
+            guard start >= 0, count >= 0, start <= Int(Int32.max), count <= data.count / rowLength else {
+                throw PDFError.unreadable("bad cross-reference stream index")
+            }
+            for number in start..<(start + count) {
                 guard cursor + rowLength <= data.count else { break }
                 let kind = widths[0] == 0 ? 1 : field(widths[0])
                 let second = field(widths[1])
@@ -492,6 +513,7 @@ final class PDFReader {
 
     /// Reads "n g obj … endobj" at an offset.
     func indirectObject(at offset: Int) throws -> (Int, PDFObject) {
+        guard offset >= 0, offset < bytes.count else { throw PDFError.unreadable("object offset out of range") }
         var lexer = PDFLexer(bytes, at: offset)
         guard let number = Int(lexer.word()), Int(lexer.word()) != nil, lexer.word() == "obj" else {
             throw PDFError.unreadable("no object at \(offset)")
@@ -512,7 +534,7 @@ final class PDFReader {
         default: break
         }
         let endMarker = Array("endstream".utf8)
-        if length < 0 || start + length > bytes.count
+        if length < 0 || length > bytes.count - start
             || !Self.matches(endMarker, in: bytes, near: start + length) {
             // Find "endstream" instead of trusting a missing or wrong length.
             var end = start
@@ -555,10 +577,14 @@ final class PDFReader {
             let data = try decodedStream(stream)
             let count = dictionary["N"]?.int ?? 0
             let first = dictionary["First"]?.int ?? 0
+            guard count >= 0, count <= data.count, first >= 0, first <= data.count else {
+                throw PDFError.unreadable("bad object stream \(streamNumber)")
+            }
             var lexer = PDFLexer(data)
             var offsets: [Int: Int] = [:]
             for _ in 0..<count {
-                guard let objectNumber = Int(lexer.word()), let objectOffset = Int(lexer.word()) else { break }
+                guard let objectNumber = Int(lexer.word()), let objectOffset = Int(lexer.word()),
+                      objectOffset >= 0, objectOffset <= data.count - first else { break }
                 offsets[objectNumber] = first + objectOffset
             }
             objectStreams[streamNumber] = (data, offsets)
@@ -622,13 +648,32 @@ final class PDFReader {
         if body.count >= 2, body[0] & 0x0F == 8, (UInt16(body[0]) << 8 | UInt16(body[1])) % 31 == 0 {
             body.removeFirst(2)
         }
-        guard let inflated = try? (Data(body) as NSData).decompressed(using: .zlib) else {
+        // Expanded in pieces, stopping at a limit, so a "zip bomb" stream
+        // can't use up memory.
+        var out: [UInt8] = []
+        do {
+            let filter = try OutputFilter(.decompress, using: .zlib) { chunk in
+                guard let chunk else { return }
+                guard out.count + chunk.count <= maxInflatedSize else { throw PDFError.unreadable("a stream is too large") }
+                out += chunk
+            }
+            try filter.write(Data(body))
+            try filter.finalize()
+        } catch let error as PDFError {
+            throw error
+        } catch {
             throw PDFError.unreadable("couldn't expand a stream")
         }
-        return [UInt8](inflated as Data)
+        return out
     }
 
+    /// The most one stream may expand to (256 MB).
+    static let maxInflatedSize = 256 << 20
+
     static func unpredict(_ data: [UInt8], columns: Int, colors: Int, bitsPerComponent: Int) throws -> [UInt8] {
+        guard (1...(1 << 20)).contains(columns), (1...32).contains(colors), [1, 2, 4, 8, 16].contains(bitsPerComponent) else {
+            throw PDFError.unreadable("bad predictor settings")
+        }
         let bytesPerPixel = max(1, colors * bitsPerComponent / 8)
         let rowLength = (columns * colors * bitsPerComponent + 7) / 8
         var out: [UInt8] = []
@@ -683,7 +728,8 @@ final class PDFReader {
         guard let (number, generation) = pagesReference else { throw PDFError.unreadable("no page tree") }
         var pages: [Page] = []
         var visited = Set<Int>()
-        func walk(_ number: Int, _ generation: Int, inherited: [String: PDFObject]) throws {
+        func walk(_ number: Int, _ generation: Int, inherited: [String: PDFObject], depth: Int = 0) throws {
+            guard depth < PDFLexer.maxNesting else { throw PDFError.unreadable("page tree nested too deeply") }
             guard !visited.contains(number), let node = try object(number)?.dictionary else { return }
             visited.insert(number)
             if node["Type"]?.name == "Pages" || node["Kids"] != nil {
@@ -693,7 +739,7 @@ final class PDFReader {
                 }
                 for kid in resolve(node["Kids"])?.array ?? [] {
                     guard let (kidNumber, kidGeneration) = kid.reference else { continue }
-                    try walk(kidNumber, kidGeneration, inherited: passed)
+                    try walk(kidNumber, kidGeneration, inherited: passed, depth: depth + 1)
                 }
             } else {
                 pages.append(Page(number: number, generation: generation, dictionary: node, inherited: inherited))

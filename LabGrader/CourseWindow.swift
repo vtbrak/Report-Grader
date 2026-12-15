@@ -184,7 +184,12 @@ struct CourseEditor: View {
         .task(id: documentConfiguration?.fileURL) { await runAutomaticBackups() }
         // Load the course's records a little at a time after it opens, so
         // the first Undo step for a course-wide change doesn't wait for them.
-        .task { await CourseState.preload(in: context) }
+        .task {
+            // Reports in older course files get an ID, saved once, so the
+            // app can tell a report is there without loading it.
+            if let given = try? CourseState.giveReportsIDs(in: context), given > 0 { try? context.save() }
+            await CourseState.preload(in: context)
+        }
         .studentArrowKeys(previous: canMoveStudent(by: -1) ? { moveStudent(by: -1) } : nil,
                           next: canMoveStudent(by: 1) ? { moveStudent(by: 1) } : nil)
         // Last, so the sheets get these too: a sheet only sees environment
@@ -463,7 +468,7 @@ struct CourseEditor: View {
                 return
             }
             // A report that's already there is replaced only after asking.
-            if let existing = student.submission(for: lab, round: round), existing.pdfData != nil {
+            if let existing = student.submission(for: lab, round: round), existing.hasReport {
                 pendingFileChange = .replaceReport(existing, data: data, fileName: name)
                 return
             }
@@ -488,7 +493,7 @@ struct CourseEditor: View {
         case .addReport, .replaceReport:
             addReport(from: nil)
         case .deleteReport:
-            if let submission, submission.pdfData != nil { pendingFileChange = .deleteReport(submission) }
+            if let submission, submission.hasReport { pendingFileChange = .deleteReport(submission) }
         case .deleteFile(let file):
             if let submission { pendingFileChange = .deleteFile(submission, file) }
         case .copyDraftComments:
@@ -584,9 +589,9 @@ struct CourseEditor: View {
         let previous: (() -> Void)? = canMoveStudent(by: -1) ? { moveStudent(by: -1) } : nil
         let next: (() -> Void)? = canMoveStudent(by: 1) ? { moveStudent(by: 1) } : nil
         let edit: (() -> Void)? = selectedLab == nil ? nil : { editRubric() }
-        let hasReport = report.document != nil && selectedSubmission?.pdfData != nil
+        let hasReport = report.document != nil && selectedSubmission?.hasReport == true
         let report = self.report
-        let canAddReport = selectedStudent != nil && selectedLab != nil && selectedSubmission?.pdfData == nil
+        let canAddReport = selectedStudent != nil && selectedLab != nil && selectedSubmission?.hasReport != true
         let submission = selectedSubmission
         let canCompare = hasReport && submission?.canCompareWithDraft == true
         let history = self.history
@@ -614,7 +619,7 @@ struct CourseEditor: View {
             exportComments: { message = CommentListExport.save(course) },
             exportForD2L: { if !labs.isEmpty { sheet = .export } },
             saveFeedbackPDF: submission.flatMap { submission in
-                guard !submission.scores.isEmpty || submission.pdfData != nil else { return nil }
+                guard !submission.scores.isEmpty || submission.hasReport else { return nil }
                 return { saveFeedbackPDF(for: submission) }
             },
             backUpNow: { backUp(force: true) },

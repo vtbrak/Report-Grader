@@ -68,7 +68,7 @@ struct CourseTests {
         #expect(lab.studentsWithWork == 1)
         #expect(!lab.hasReportFiles)
 
-        submission(for: "Sarah", "Snake").pdfData = Data("%PDF".utf8)
+        submission(for: "Sarah", "Snake").setReport(Data("%PDF".utf8), fileName: "Sarah.pdf")
         #expect(lab.studentsWithWork == 2)
         #expect(lab.hasReportFiles)
     }

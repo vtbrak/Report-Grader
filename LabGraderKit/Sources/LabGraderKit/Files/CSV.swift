@@ -61,6 +61,13 @@ public enum CSV {
         throw CocoaError(.fileReadInapplicableStringEncoding)
     }
 
+    /// Text that Excel won't treat as a formula: a field starting with
+    /// = + - @ (or a tab or return) gets a leading apostrophe.
+    public static func inert(_ field: String) -> String {
+        guard let first = field.unicodeScalars.first, "=+-@\t\r".unicodeScalars.contains(first) else { return field }
+        return "'" + field
+    }
+
     /// One CSV line, quoting fields that need it.
     public static func line(_ fields: [String]) -> String {
         fields.map { field in

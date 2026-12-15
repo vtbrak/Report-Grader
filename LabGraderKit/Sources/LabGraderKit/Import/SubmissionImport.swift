@@ -131,7 +131,7 @@ public struct SubmissionImportPlan {
                           handIns: handIns)
             row.reportFile = Self.biggest(row.reportCandidates)?.fileName
             let existing = match?.submission(for: lab, round: round)
-            row.existingReport = existing?.pdfData != nil
+            row.existingReport = existing?.hasReport == true
             row.existingComments = existing?.annotations.count ?? 0
             Self.useDraftHandIns(of: match, in: &row, lab: lab, round: round)
             return row
@@ -203,7 +203,7 @@ public struct SubmissionImportPlan {
         rows[index].owner = owner
         rows[index].matchedAutomatically = false
         let existing = student(for: owner, in: course)?.submission(for: lab, round: round)
-        rows[index].existingReport = existing?.pdfData != nil
+        rows[index].existingReport = existing?.hasReport == true
         rows[index].existingComments = existing?.annotations.count ?? 0
         rows[index].replaceExisting = false
         Self.useDraftHandIns(of: student(for: owner, in: course), in: &rows[index], lab: lab, round: round)

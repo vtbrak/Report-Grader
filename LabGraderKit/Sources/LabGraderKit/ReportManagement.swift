@@ -46,7 +46,7 @@ public struct ReportDeletionSummary: Equatable, Sendable {
     @MainActor
     public init(_ submissions: [Submission]) {
         students = submissions.count
-        reports = submissions.filter { $0.pdfData != nil }.count
+        reports = submissions.filter(\.hasReport).count
         withScores = submissions.filter { !$0.scores.isEmpty }.count
         withComments = submissions.filter { !$0.annotations.isEmpty }.count
         done = submissions.filter { $0.status == .done }.count

@@ -41,7 +41,7 @@ struct ReportArea: View {
                     .fixedSize()
                 }
             } else if let student, let lab {
-                if submission?.pdfData != nil {
+                if submission?.hasReport == true {
                     VStack(spacing: 0) {
                         if report.isFinding {
                             FindBar(report: report)
@@ -284,8 +284,14 @@ struct SubmissionFilesMenu: View {
         let _ = dataRevision
         Menu {
             ForEach(submission.orderedFiles) { file in
-                Menu(file.fileName) {
-                    Button("Open") { open(file) }
+                Menu(StudentFileCopy.cleanName(file.fileName)) {
+                    if StudentFileCopy.isDocument(file.fileName) {
+                        Button("Open") { open(file) }
+                    } else {
+                        // Not an ordinary document: it could be a program
+                        // or a link, so it's only shown in Finder.
+                        Button("Show in Finder") { open(file, inFinder: true) }
+                    }
                     if file.isPDF {
                         Button("Grade This PDF Instead") { switchTo(file) }
                     }
@@ -295,7 +301,7 @@ struct SubmissionFilesMenu: View {
             Label(title, systemImage: "paperclip")
         }
         .help("Other files this student handed in, such as data spreadsheets or a second PDF")
-        .confirmationDialog("Grade “\(pendingSwitch?.fileName ?? "")” instead?",
+        .confirmationDialog("Grade “\(StudentFileCopy.cleanName(pendingSwitch?.fileName ?? ""))” instead?",
                             isPresented: Binding(get: { pendingSwitch != nil }, set: { if !$0 { pendingSwitch = nil } }),
                             presenting: pendingSwitch) { file in
             Button("Grade This PDF Instead", role: .destructive) { gradeInstead(file) }
@@ -320,21 +326,21 @@ struct SubmissionFilesMenu: View {
         history.perform("Grade Other PDF", scope: .report(of: submission)) { submission.gradeInstead(file, context: context) }
     }
 
-    /// Opens a copy in the app that normally opens that kind of file. The
-    /// copy goes in a temporary folder; the stored file is never changed.
-    private func open(_ file: SubmissionFile) {
+    /// Opens a copy in the app that normally opens that kind of file, or
+    /// shows it in Finder. The copy goes in a temporary folder, marked as
+    /// downloaded; the stored file is never changed.
+    private func open(_ file: SubmissionFile, inFinder: Bool = false) {
         guard let data = file.data else {
-            problem = "“\(file.fileName)” is empty."
+            problem = "“\(StudentFileCopy.cleanName(file.fileName))” is empty."
             return
         }
         do {
-            let folder = FileManager.default.temporaryDirectory
-                .appending(path: "Lab Grader Files", directoryHint: .isDirectory)
-                .appending(path: file.uid.uuidString, directoryHint: .isDirectory)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let url = folder.appending(path: file.fileName.replacingOccurrences(of: "/", with: "-"))
-            try data.write(to: url)
-            NSWorkspace.shared.open(url)
+            let url = try StudentFileCopy.write(data, named: file.fileName, id: file.uid)
+            if inFinder || !StudentFileCopy.isDocument(file.fileName) {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            } else {
+                NSWorkspace.shared.open(url)
+            }
         } catch {
             problem = error.localizedDescription
         }

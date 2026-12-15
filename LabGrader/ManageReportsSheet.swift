@@ -115,7 +115,7 @@ struct ManageReportsSheet: View {
 
     static func status(of submission: Submission) -> String {
         switch submission.status {
-        case .notStarted: submission.pdfData == nil ? "No report" : "Not started"
+        case .notStarted: !submission.hasReport ? "No report" : "Not started"
         case .inProgress: "In progress"
         case .done: "Done"
         }

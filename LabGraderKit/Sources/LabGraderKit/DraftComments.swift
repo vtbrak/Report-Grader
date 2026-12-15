@@ -21,7 +21,7 @@ extension Submission {
     /// Whether this resubmission and its draft both have reports, so they
     /// can be compared.
     public var canCompareWithDraft: Bool {
-        round > 1 && pdfData != nil && draft?.pdfData != nil
+        round > 1 && hasReport && draft?.hasReport == true
     }
 
     /// The draft comments not yet copied onto this resubmission.

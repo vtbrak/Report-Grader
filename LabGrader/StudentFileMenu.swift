@@ -27,7 +27,7 @@ struct StudentFileMenuItems: View {
     var body: some View {
         if let lab {
             let submission = student.submission(for: lab, round: round)
-            if submission?.pdfData != nil {
+            if submission?.hasReport == true {
                 Button("Replace Report…") { perform(student, .replaceReport) }
                 Button("Delete Report…", role: .destructive) { perform(student, .deleteReport) }
             } else {
@@ -49,7 +49,7 @@ struct StudentFileMenuItems: View {
                 Divider()
                 Menu("Delete Other File") {
                     ForEach(files) { file in
-                        Button("\(file.fileName)…") { perform(student, .deleteFile(file)) }
+                        Button("\(StudentFileCopy.cleanName(file.fileName))…") { perform(student, .deleteFile(file)) }
                     }
                 }
             }
@@ -104,7 +104,7 @@ enum PendingFileChange: Identifiable {
         switch self {
         case .deleteReport: "Delete \(whose) report?"
         case .replaceReport(_, _, let name): "Replace \(whose) report with “\(name)”?"
-        case .deleteFile(_, let file): "Delete “\(file.fileName)”?"
+        case .deleteFile(_, let file): "Delete “\(StudentFileCopy.cleanName(file.fileName))”?"
         case .resetScores: "Reset \(whose) scores?"
         }
     }

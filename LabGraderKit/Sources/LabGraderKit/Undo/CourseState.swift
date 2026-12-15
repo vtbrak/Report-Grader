@@ -125,7 +125,8 @@ public struct CourseState: Equatable, Sendable {
     // MARK: Taking a snapshot
 
     /// The state of every record in the context, including unsaved changes.
-    /// Reports not yet in `reports` are copied into it.
+    /// `reports` starts watching each report, so its bytes are kept if a
+    /// later change deletes or replaces it.
     @MainActor
     public static func capture(in context: ModelContext, reports: ReportVault? = nil) throws -> CourseState {
         var state = CourseState()
@@ -205,9 +206,7 @@ public struct CourseState: Equatable, Sendable {
             dataFileRaw: submission.dataFileRaw, researchTrackerRaw: submission.researchTrackerRaw,
             submittedAt: submission.submittedAt,
             reportID: submission.reportID, lab: submission.lab?.uid, student: submission.student?.uid)
-        if let reports, let id = submission.reportID, reports.data[id] == nil {
-            reports.data[id] = submission.pdfData
-        }
+        reports?.watch(submission)
     }
 
     @MainActor
@@ -230,9 +229,7 @@ public struct CourseState: Equatable, Sendable {
     @MainActor
     private mutating func add(_ file: SubmissionFile, reports: ReportVault?) {
         files[file.uid] = FileRecord(fileName: file.fileName, submission: file.submission?.uid)
-        if let reports, reports.data[file.uid] == nil {
-            reports.data[file.uid] = file.data
-        }
+        reports?.watch(file)
     }
 
     /// The student's submissions for the lab, found by uid.
@@ -370,7 +367,7 @@ public struct CourseState: Equatable, Sendable {
             live.scores[uid] = insert(score, uid, context)
         }
         for (uid, record) in files where live.files[uid] == nil {
-            live.files[uid] = insert(SubmissionFile(fileName: record.fileName, data: reports?.data[uid]), uid, context)
+            live.files[uid] = insert(SubmissionFile(fileName: record.fileName, data: reports?.bytes(for: uid)), uid, context)
         }
         for (uid, record) in annotations where live.annotations[uid] == nil {
             live.annotations[uid] = insert(Annotation(pageIndex: record.pageIndex, highlightRects: record.highlightRects,
@@ -452,11 +449,13 @@ public struct CourseState: Equatable, Sendable {
             set(submission, \.submittedAt, record.submittedAt)
             if submission.reportID != record.reportID {
                 if let id = record.reportID {
-                    if let data = reports?.data[id] {
+                    if let data = reports?.bytes(for: id) {
+                        ReportVault.willReplaceReport(of: submission)
                         submission.pdfData = data
                         submission.reportID = id
                     }
                 } else {
+                    ReportVault.willReplaceReport(of: submission)
                     submission.pdfData = nil
                     submission.reportID = nil
                 }
@@ -521,6 +520,20 @@ public struct CourseState: Equatable, Sendable {
         try check(Annotation.self)
         try check(SubmissionFile.self)
         return changed
+    }
+
+    /// Gives a `reportID` to any report without one (from course files made
+    /// before IDs), so `hasReport` can be checked without loading the PDF.
+    @MainActor
+    @discardableResult
+    public static func giveReportsIDs(in context: ModelContext) throws -> Int {
+        let missing = try context.fetch(FetchDescriptor<Submission>(predicate: #Predicate { $0.reportID == nil }))
+        var given = 0
+        for submission in missing where submission.pdfData != nil {
+            submission.reportID = UUID()
+            given += 1
+        }
+        return given
     }
 
     /// Every record in the context, by `uid`.
@@ -690,11 +703,87 @@ private func link<Child: PersistentModel, Parent: PersistentModel>(
     }
 }
 
-/// Each student report's PDF, kept once by its `reportID`, and each other
-/// file a student handed in, kept by its uid, so Undo can bring them back
-/// after they're deleted or replaced. Snapshots hold only IDs.
+/// Student reports' PDFs (by `reportID`) and other handed-in files (by
+/// uid) that Undo may need to bring back. Snapshots hold only IDs.
+///
+/// While a report is still in the course, the vault only watches it; its
+/// bytes are copied in only when it's replaced (`willReplaceReport`) or
+/// deleted (`keepDeleted`, right after the change, before the course is
+/// saved). Copying every report up front would load every PDF in the
+/// course into memory on the first change to the whole course.
 @MainActor
 public final class ReportVault {
+    /// Bytes of reports and files that have left the course.
     var data: [UUID: Data] = [:]
-    public init() {}
+    private enum Watched {
+        case report(Submission)
+        case file(SubmissionFile)
+    }
+    private var watched: [UUID: Watched] = [:]
+    private static let all = NSHashTable<ReportVault>.weakObjects()
+
+    public init() { Self.all.add(self) }
+
+    func watch(_ submission: Submission) {
+        guard let id = submission.reportID, data[id] == nil else { return }
+        watched[id] = .report(submission)
+    }
+
+    func watch(_ file: SubmissionFile) {
+        guard data[file.uid] == nil else { return }
+        watched[file.uid] = .file(file)
+    }
+
+    /// The bytes for a report or file: kept, or still in the course.
+    func bytes(for id: UUID) -> Data? {
+        if let kept = data[id] { return kept }
+        switch watched[id] {
+        case .report(let submission)?:
+            return submission.reportID == id && submission.modelContext != nil ? submission.pdfData : nil
+        case .file(let file)?:
+            return file.modelContext != nil ? file.data : nil
+        case nil:
+            return nil
+        }
+    }
+
+    /// Call before a submission's report is replaced or removed, so every
+    /// vault watching it keeps the old bytes.
+    /// Undo runs on the main thread only, so elsewhere there's nothing to keep.
+    nonisolated static func willReplaceReport(of submission: Submission) {
+        guard Thread.isMainThread else { return }
+        nonisolated(unsafe) let submission = submission
+        MainActor.assumeIsolated { keepReplaced(submission) }
+    }
+
+    private static func keepReplaced(_ submission: Submission) {
+        guard let id = submission.reportID else { return }
+        for vault in all.allObjects {
+            guard case .report(let watchedOne)? = vault.watched[id], watchedOne === submission else { continue }
+            vault.data[id] = submission.pdfData
+            vault.watched[id] = nil
+        }
+    }
+
+    /// Keeps the bytes of watched reports and files that were just deleted.
+    /// Call right after a change: once the course is saved, a deleted
+    /// record's bytes can't be read.
+    func keepDeleted() {
+        for (id, entry) in watched {
+            switch entry {
+            case .report(let submission):
+                if submission.isDeleted {
+                    if submission.modelContext != nil, submission.reportID == id { data[id] = submission.pdfData }
+                    watched[id] = nil
+                } else if submission.reportID != id {
+                    watched[id] = nil      // replaced outside Undo's view
+                }
+            case .file(let file):
+                if file.isDeleted {
+                    if file.modelContext != nil { data[id] = file.data }
+                    watched[id] = nil
+                }
+            }
+        }
+    }
 }

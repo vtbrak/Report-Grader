@@ -37,9 +37,9 @@ struct CopyDraftCommentsSheet: View {
             let draftComments = draft?.annotations.count ?? 0
             let copied = resubmission?.copiedDraftCommentCount ?? 0
             let canCopy = resubmission?.canCompareWithDraft == true
-            let status: String = if resubmission?.pdfData == nil {
+            let status: String = if resubmission?.hasReport != true {
                 "Didn’t resubmit"
-            } else if draft?.pdfData == nil {
+            } else if draft?.hasReport != true {
                 "No draft report"
             } else if draftComments == 0 {
                 "No draft comments"
@@ -133,18 +133,20 @@ struct CopyDraftCommentsSheet: View {
     /// Compares each chosen student's reports in the background, then copies
     /// all their comments in one step, so one Undo takes it all back.
     private func copyChosen() async {
-        let work = chosen.compactMap { row -> (Row, Data, Data, [ResubmissionComparison.DraftCommentInput])? in
-            guard let draft = row.draft, let resubmission = row.resubmission,
-                  let draftData = draft.pdfData, let reportData = resubmission.pdfData else { return nil }
-            return (row, draftData, reportData, draft.commentInputs)
-        }
+        // Each student's two PDFs are read only for their own comparison, so
+        // a big class doesn't hold every report in memory at once.
+        let work = chosen.filter { $0.draft?.hasReport == true && $0.resubmission?.hasReport == true }
         var comparisons: [(Submission, ResubmissionComparison)] = []
         var problems: [String] = []
-        for (number, item) in work.enumerated() {
-            let (row, draftData, reportData, inputs) = item
+        for (number, row) in work.enumerated() {
+            guard let draft = row.draft, let resubmission = row.resubmission,
+                  let draftData = draft.pdfData, let reportData = resubmission.pdfData else { continue }
+            let inputs = draft.commentInputs
             progress = "Comparing \(row.student.fullName)’s reports (\(number + 1) of \(work.count))…"
             let result = await Task.detached(priority: .userInitiated) {
-                ResubmissionComparison.compare(draft: draftData, resubmission: reportData, comments: inputs)
+                autoreleasepool {
+                    ResubmissionComparison.compare(draft: draftData, resubmission: reportData, comments: inputs)
+                }
             }.value
             switch result {
             case .success(let comparison): comparisons.append((row.resubmission!, comparison))

@@ -41,6 +41,11 @@ public struct ZipArchive: Sendable {
         try self.init(data: Data(contentsOf: url, options: .mappedIfSafe))
     }
 
+    /// How many times its packed size a file may expand to…
+    static let maxExpansion = 200
+    /// …unless it's still this small (16 MB).
+    static let alwaysAllowed = 16 << 20
+
     public init(data: Data) throws {
         let bytes = [UInt8](data)
         self.bytes = bytes
@@ -73,7 +78,11 @@ public struct ZipArchive: Sendable {
             return Data(bytes[start..<end])
         case 8:
             if entry.uncompressedSize == 0 { return Data() }
-            guard entry.uncompressedSize < 1 << 31 else { throw ZipError.tooLarge(path: entry.path) }
+            // A file that expands to hundreds of times its packed size is a
+            // "zip bomb", made to use up memory; real files don't do that.
+            guard entry.uncompressedSize < 1 << 31,
+                  entry.uncompressedSize <= Self.maxExpansion * max(entry.compressedSize, 1) || entry.uncompressedSize <= Self.alwaysAllowed
+            else { throw ZipError.tooLarge(path: entry.path) }
             var output = [UInt8](repeating: 0, count: entry.uncompressedSize)
             let written = bytes.withUnsafeBufferPointer { source in
                 output.withUnsafeMutableBufferPointer { destination in

@@ -118,7 +118,7 @@ struct StudentRow: View {
         if !student.group.isEmpty { parts.append(student.group) }
         switch submission?.status {
         case nil: parts.append("No report")
-        case .notStarted?: parts.append(submission?.pdfData == nil ? "No report" : "Not started")
+        case .notStarted?: parts.append(submission?.hasReport != true ? "No report" : "Not started")
         case .inProgress?: parts.append("In progress")
         case .done?: parts.append("Done")
         }
@@ -195,7 +195,7 @@ struct StatusIcon: View {
     private var kind: Kind {
         switch submission?.status {
         case nil: .noReport
-        case .notStarted?: submission?.pdfData == nil ? .noReport : .notStarted
+        case .notStarted?: submission?.hasReport != true ? .noReport : .notStarted
         case .inProgress?: .inProgress(submission?.gradingProgress ?? 0)
         case .done?: .done
         }

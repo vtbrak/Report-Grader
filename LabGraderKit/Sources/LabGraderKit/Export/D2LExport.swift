@@ -300,7 +300,7 @@ public enum GradebookExport {
         var lines = [CSV.line(["OrgDefinedId", "Last Name", "First Name"] + columns + ["End-of-Line Indicator"])]
         for row in rows {
             let grades = columns.map { column in row.scores[column].map(ExportNames.number) ?? "" }
-            lines.append(CSV.line([row.orgDefinedID, row.lastName, row.firstName] + grades + ["#"]))
+            lines.append(CSV.line([row.orgDefinedID, CSV.inert(row.lastName), CSV.inert(row.firstName)] + grades + ["#"]))
         }
         return lines.joined(separator: "\r\n") + "\r\n"
     }

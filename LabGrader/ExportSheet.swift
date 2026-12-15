@@ -350,6 +350,8 @@ struct ExportSheet: View {
     private func export() async {
         guard let lab else { return }
         problem = nil
+        // Saved first, so nothing is lost if a damaged report stops the export.
+        try? context.save()
         var submissions = chosen
         var summary = ExportSummary(labName: lab.name + (exportRound > 1 ? " (resubmission)" : ""))
 

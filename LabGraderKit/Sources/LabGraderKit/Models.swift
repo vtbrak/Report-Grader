@@ -136,7 +136,7 @@ public final class Lab {
 
     /// Whether any student's report file is stored in this lab. Undo doesn't
     /// keep report files, so deleting the lab loses them for good.
-    public var hasReportFiles: Bool { submissions.contains { $0.pdfData != nil } }
+    public var hasReportFiles: Bool { submissions.contains { $0.hasReport } }
 
     static func displayOrder(_ a: Lab, _ b: Lab) -> Bool {
         if a.sortOrder != b.sortOrder { return a.sortOrder < b.sortOrder }
@@ -372,11 +372,13 @@ public final class Submission {
         self.originalFileName = originalFileName
         self.submittedAt = submittedAt
         self.pdfData = pdfData
+        self.reportID = pdfData == nil ? nil : UUID()
         self.statusRaw = status.rawValue
     }
 
     /// Stores a student's PDF (or removes it, with nil).
     public func setReport(_ data: Data?, fileName: String) {
+        ReportVault.willReplaceReport(of: self)
         pdfData = data
         reportID = data == nil ? nil : UUID()
         originalFileName = fileName
@@ -384,7 +386,11 @@ public final class Submission {
 
     /// Whether there's anything here to lose: a report, a score, or a
     /// placed comment.
-    public var hasWork: Bool { pdfData != nil || !scores.isEmpty || !annotations.isEmpty }
+    public var hasWork: Bool { hasReport || !scores.isEmpty || !annotations.isEmpty }
+
+    /// Whether there's a report PDF, without loading it (a report always
+    /// has a `reportID`; see `CourseState.giveReportsIDs`).
+    public var hasReport: Bool { reportID != nil }
 
     public var status: GradingStatus {
         get { GradingStatus(rawValue: statusRaw) ?? .notStarted }

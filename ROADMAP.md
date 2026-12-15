@@ -1110,6 +1110,43 @@ Checks:
   item was checked by the tests only, since the ⋯ menu can't be opened
   in the background.
 
+### Memory and safety review (2026-12-15)
+
+A review for memory leaks and security problems. Apple's leaks tool found
+no leaks in a test copy, through switching students, rounds, Find and
+Show Changes. These were fixed:
+
+- **Undo no longer loads every report.** Undoing a change to the whole
+  course (starring a comment, editing the comment bank or rubric,
+  settings, imports) used to copy every report and handed-in file in the
+  course into memory on the first such change, and keep them until the
+  window closed. Undo now only keeps track of them, and copies a report
+  just before it's replaced or deleted. Undo goes back up to 100 steps.
+- **Checking for a report doesn't load it.** The 10-minute backup, the
+  sidebar's "No report" labels and several menus read the whole PDF just
+  to see whether there was one. They now use the report's ID.
+- **Copy Draft Comments** for a whole lab reads each student's two PDFs
+  only while comparing them, instead of all at once.
+- **Opening a student's other files is safer.** Copies are marked as
+  downloaded, so macOS checks them before anything in them can run.
+  Only documents, spreadsheets, slides, text and pictures open directly;
+  anything else (an app inside a zip, a link file, a script) is shown in
+  Finder instead. Invisible characters that can disguise a file's real
+  extension are removed from names. Copies older than a day are removed.
+- **Damaged or crafted files give an error instead of crashing.**
+  Spreadsheets with impossible cell addresses, "zip bombs" that expand
+  to gigabytes, and PDFs with impossible numbers in them (for the
+  feedback PDF's add-on pages) are refused. The course is saved before
+  an export and before reading a D2L download, in case a file stops it.
+- **Backups** can be read only by your account. Names in the gradebook
+  CSV can't be taken as Excel formulas.
+- *Checked:* 192 kit tests pass (12 new: undo without loading reports,
+  replaced and deleted reports coming back after saving, the undo limit,
+  crafted spreadsheets, zip and PDF stream bombs, ten kinds of damaged
+  PDF, file names with direction marks, copies marked and cleaned up,
+  CSV names, backup permissions). The test copy opened a practice
+  course with 0 leaks.
+
 ## For the next update
 
 Nothing planned yet.

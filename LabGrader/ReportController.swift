@@ -90,7 +90,7 @@ final class ReportController {
     /// different report from the one already showing.
     func show(_ submission: Submission?) {
         self.submission = submission
-        let reportID = submission?.pdfData == nil ? nil : submission?.reportID
+        let reportID = submission?.reportID
         if reportID != loadedReportID || (reportID == nil && document != nil) {
             if let leaving = loadedReportID, let spot = view?.scrollSpot { scrollSpots[leaving] = spot }
             loadedReportID = reportID

@@ -111,6 +111,9 @@ struct SubmissionImportSheet: View {
     }
 
     private func makePlan() {
+        // Saved first: the plan reads every file in the download, which a
+        // damaged file could stop.
+        try? context.save()
         plan = lab.map { SubmissionImportPlan(download: download, course: course, lab: $0, round: importRound) }
     }
 
